@@ -1,0 +1,47 @@
+[project]
+name = "claimsaathi-backend"
+version = "0.1.0"
+description = "Autonomous Multi-Agent AI backend for agricultural insurance claim intelligence."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+    "httpx>=0.27.2,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "ruff>=0.8.0,<1.0.0",
+]
+# Planned for Milestone 2 (Database & Auth)
+supabase = [
+    "supabase>=2.10.0,<3.0.0",
+]
+# Planned for Milestone 3 (Document Intelligence)
+documents = [
+    "pymupdf>=1.25.0,<2.0.0",
+    "pytesseract>=0.3.13,<1.0.0",
+    "pillow>=11.0.0,<12.0.0",
+    "python-multipart>=0.0.18,<1.0.0",
+]
+# Planned for Milestone 5 (Agentic AI Providers)
+ai = [
+    "google-genai>=1.0.0,<2.0.0",
+    "groq>=0.13.0,<1.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

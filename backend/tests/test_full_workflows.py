@@ -1,0 +1,227 @@
+"""End-to-end tests for Auth, Claims lifecycle, Tool permissions, Intelligence, and Multi-Agent engine."""
+
+from fastapi.testclient import TestClient
+
+from app.ai.providers.factory import AIProviderFactory
+from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
+from app.core.config import Settings
+from app.core.db import db_session
+from app.intelligence.engine import (
+    calculate_policy_deadline,
+    detect_contradictions,
+    detect_evidence_gaps,
+)
+
+
+def _register_and_auth(client: TestClient, email: str = "ravi@example.com") -> dict[str, str]:
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Ravi Sharma",
+            "email": email,
+            "password": "StrongPassword123",
+            "preferred_language": "hi",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_unauthenticated_access_blocked(client: TestClient) -> None:
+    assert client.get("/api/v1/claims").status_code == 401
+    assert client.get("/api/v1/dashboard/summary").status_code == 401
+
+
+def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
+    headers = _register_and_auth(client)
+
+    # Create farm
+    farm = client.post(
+        "/api/v1/farms",
+        headers=headers,
+        json={
+            "farm_name": "East Plot",
+            "survey_or_khasra_number": "KH-101",
+            "state": "Haryana",
+            "district": "Karnal",
+            "area_hectares": 3.0,
+        },
+    )
+    assert farm.status_code == 201
+    farm_id = farm.json()["id"]
+
+    # Create policy
+    policy = client.post(
+        "/api/v1/policies",
+        headers=headers,
+        json={
+            "policy_number": "POL-2026-01",
+            "scheme_name": "PMFBY Test Policy",
+            "crop_name": "Wheat",
+            "state": "Haryana",
+            "district": "Karnal",
+            "coverage_start_date": "2026-01-01",
+            "coverage_end_date": "2026-12-31",
+            "intimation_window_hours": 72,
+        },
+    )
+    assert policy.status_code == 201
+    policy_id = policy.json()["id"]
+
+    # Create claim
+    claim = client.post(
+        "/api/v1/claims",
+        headers=headers,
+        json={
+            "farm_id": farm_id,
+            "policy_id": policy_id,
+            "crop_name": "Wheat",
+            "damage_cause": "Heavy Rainfall",
+            "damage_date": "2026-12-24",
+            "affected_area_hectares": 2.0,
+            "description": "Heavy rainfall waterlogged my wheat field.",
+        },
+    )
+    assert claim.status_code == 201
+    claim_id = claim.json()["id"]
+
+    # Reject invalid file upload (magic byte check)
+    bad_upload = client.post(
+        "/api/v1/documents/upload",
+        headers=headers,
+        data={"claim_id": claim_id},
+        files={"file": ("evil.pdf", b"NOT_A_REAL_PDF", "application/pdf")},
+    )
+    assert bad_upload.status_code == 400
+
+    # Run autonomous Orchestrator workflow in Hindi!
+    run = client.post(
+        "/api/v1/agents/run",
+        headers=headers,
+        json={
+            "claim_id": claim_id,
+            "objective": "भारी बारिश से मेरी गेहूं की फसल खराब हो गई है, दावा तैयार करें",
+        },
+    )
+    assert run.status_code == 200, run.text
+    run_data = run.json()
+    assert run_data["intent"] == "PREPARE_CLAIM"
+    assert run_data["language"] == "hi"
+    assert run_data["steps_executed"] >= 5
+    assert run_data["missing_count"] > 0
+    assert run_data["status"] == "WAITING_FOR_USER"
+
+    # Verify persistent agent_runs log recorded real tool executions
+    runs = client.get(f"/api/v1/claims/{claim_id}/agent-runs", headers=headers)
+    assert runs.status_code == 200
+    assert len(runs.json()) >= 5
+
+    # Verify claim draft generated & human approval required
+    detail = client.get(f"/api/v1/claims/{claim_id}", headers=headers).json()
+    assert detail["claim"]["claim_draft"] is not None
+    assert len(detail["tasks"]) > 0
+
+    # Cannot jump directly to SUBMITTED without confirmation_ref!
+    bad_submit = client.post(
+        f"/api/v1/claims/{claim_id}/transition",
+        headers=headers,
+        json={"target_status": "SUBMITTED"},
+    )
+    assert bad_submit.status_code == 400
+
+    # Explicit farmer approval transitions cleanly
+    approved = client.post(f"/api/v1/claims/{claim_id}/approve", headers=headers)
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "APPROVED_BY_FARMER"
+
+
+def test_cross_farmer_isolation(client: TestClient) -> None:
+    h1 = _register_and_auth(client, "farmer1@example.com")
+    h2 = _register_and_auth(client, "farmer2@example.com")
+    claim_id = client.post(
+        "/api/v1/claims",
+        headers=h1,
+        json={"crop_name": "Wheat", "damage_cause": "Hailstorm"},
+    ).json()["id"]
+    assert client.get(f"/api/v1/claims/{claim_id}", headers=h2).status_code == 404
+
+
+def test_tool_registry_blocks_unauthorized_agent_and_ai_submission(test_settings: Settings) -> None:
+    # Seed minimal farmer & claim directly
+    client = TestClient(__import__("app.main", fromlist=["create_app"]).create_app(test_settings))
+    with client:
+        h = _register_and_auth(client, "tooltest@example.com")
+        me = client.get("/api/v1/auth/me", headers=h).json()
+        cid = client.post(
+            "/api/v1/claims",
+            headers=h,
+            json={"crop_name": "Rice", "damage_cause": "Flood"},
+        ).json()["id"]
+
+        with db_session(test_settings.db_path) as conn:
+            ctx = ToolContext(
+                conn=conn,
+                farmer_id=me["id"],
+                claim_id=cid,
+                workflow_state_id=None,
+                agent_task_id=None,
+                agent_name="monitoring",
+                settings=test_settings,
+                ai_factory=AIProviderFactory(test_settings),
+            )
+            # Monitoring agent cannot call generate_claim_draft
+            try:
+                execute_tool(ctx, "generate_claim_draft", {}, input_summary="Unauthorized attempt")
+                raise AssertionError("Expected ToolExecutionError")
+            except ToolExecutionError:
+                pass
+
+            # Orchestrator cannot transition directly to SUBMITTED
+            orch_ctx = ToolContext(
+                conn=conn,
+                farmer_id=me["id"],
+                claim_id=cid,
+                workflow_state_id=None,
+                agent_task_id=None,
+                agent_name="orchestrator",
+                settings=test_settings,
+                ai_factory=AIProviderFactory(test_settings),
+            )
+            res = execute_tool(
+                orch_ctx,
+                "update_claim_status",
+                {"target_status": "SUBMITTED", "reason": "Try illegal auto submit"},
+                input_summary="Illegal submit check",
+            )
+            assert res["transitioned"] is False
+            assert "cannot transition" in res["blocked_reason"].lower()
+
+
+def test_deterministic_intelligence_engines() -> None:
+    claim = {
+        "crop_name": "Wheat",
+        "damage_date": "2026-12-20",
+        "reported_date": "2026-12-25",
+        "affected_area_hectares": 4.0,
+    }
+    farm = {"farm_name": "Test Plot", "area_hectares": 2.5, "district": "Karnal"}
+    policy = {
+        "id": "p1",
+        "policy_number": "P-1",
+        "crop_name": "Rice",
+        "district": "Hisar",
+        "coverage_start_date": "2026-01-01",
+        "coverage_end_date": "2026-12-31",
+        "extracted_conditions": {"intimation_window_hours": 72, "deadline_clause_ref": "Clause 8"},
+    }
+    gaps = detect_evidence_gaps([], [], claim, policy)
+    assert gaps["missing_count"] == 5
+
+    contras = detect_contradictions(claim, farm, policy, [])
+    fields = {c["field"] for c in contras["contradictions"]}
+    assert {"crop_name", "area_hectares", "district"}.issubset(fields)
+
+    deadline = calculate_policy_deadline(claim, policy)
+    assert deadline["status"] == "PAST_POLICY_WINDOW"
+    assert deadline["is_overdue"] is True

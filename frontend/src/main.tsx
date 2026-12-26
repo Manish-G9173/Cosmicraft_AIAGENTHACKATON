@@ -1,0 +1,22 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { RouterProvider } from "react-router-dom";
+import { AuthProvider } from "@/app/AuthContext";
+import { AppProviders } from "@/app/providers";
+import { router } from "@/app/router";
+import "@/styles/index.css";
+
+const rootElement = document.getElementById("root");
+if (!rootElement) {
+  throw new Error("Root container element #root not found.");
+}
+
+createRoot(rootElement).render(
+  <StrictMode>
+    <AppProviders>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </AppProviders>
+  </StrictMode>,
+);
