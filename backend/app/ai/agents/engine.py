@@ -8,6 +8,7 @@ Uses Gemini (via AIProviderFactory) for goal understanding, policy explanation,
 and synthesis, backed by deterministic Python tools for factual verification.
 """
 
+import logging
 import sqlite3
 from datetime import date, timedelta
 from typing import Any
@@ -18,6 +19,13 @@ from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
 from app.core.config import Settings
 from app.core.db import from_json, new_id, now_iso, row_to_dict, to_json
 from app.integrations.document_parser import fence_untrusted_document_text
+from app.intelligence.engine import (
+    compute_readiness_score,
+    detect_contradictions,
+    detect_evidence_gaps,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def _understand_intent(objective: str, claim_status: str) -> dict[str, Any]:
@@ -99,6 +107,31 @@ def run_orchestrator_workflow(
     understanding = _understand_intent(objective, claim["status"])
     plan = _build_dynamic_plan(understanding["intent"], claim, docs)
 
+    claim_assessment = None
+    if understanding["intent"] == "REJECTION_APPEAL":
+        farm = (
+            row_to_dict(conn.execute("SELECT * FROM farms WHERE id = ?", (claim["farm_id"],)).fetchone())
+            if claim.get("farm_id")
+            else None
+        )
+        policy = (
+            row_to_dict(conn.execute("SELECT * FROM policies WHERE id = ?", (claim["policy_id"],)).fetchone())
+            if claim.get("policy_id")
+            else None
+        )
+        evidence_items = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM evidence_items WHERE claim_id = ?", (claim_id,)
+            ).fetchall()
+        ]
+        gaps = detect_evidence_gaps(docs, evidence_items, claim, policy)
+        contradictions = detect_contradictions(claim, farm, policy, evidence_items)
+        claim_assessment = {
+            "gaps": gaps,
+            "readiness": compute_readiness_score(gaps, contradictions, evidence_items),
+        }
+
     wf_id = new_id()
     now = now_iso()
     conn.execute(
@@ -128,6 +161,8 @@ def run_orchestrator_workflow(
         prev_tid = tid
 
     shared_results: dict[str, Any] = {"understanding": understanding}
+    if claim_assessment:
+        shared_results["claim_assessment"] = claim_assessment
     step_count = 0
     final_status = "COMPLETED"
     missing_items: list[dict[str, Any]] = []
@@ -286,11 +321,17 @@ def _synthesize_summary(
         else "Respond in clear, simple English."
     )
     elig = (results.get("eligibility.verify_claim_requirements") or {}).get("eligibility", {})
-    readiness = (results.get("eligibility.verify_claim_requirements") or {}).get("readiness", {})
+    assessment = results.get("eligibility.verify_claim_requirements") or results.get("claim_assessment") or {}
+    readiness = assessment.get("readiness", {})
+    gaps = assessment.get("gaps", {})
+    if not missing_items:
+        missing_items = gaps.get("missing_items", [])
     missing_labels = [m["label"] for m in missing_items]
     deadline_info = results.get("monitoring.calculate_deadline") or {}
 
+    fallback_notice = ""
     if ai_factory.gemini.is_configured():
+        failure_reason = None
         prompt = (
             f"You are ClaimSaathi's Orchestrator Agent summarizing a completed multi-agent run for an Indian farmer. "
             f"{lang_note} Keep it concise (5-6 lines). Never guarantee claim approval.\n\n"
@@ -305,18 +346,29 @@ def _synthesize_summary(
             resp = ai_factory.generate(prompt, requires_complex_reasoning=True)
             if resp.text:
                 return resp.text
-        except AIProviderError:
-            pass
+            failure_reason = "Gemini returned an empty summary."
+        except AIProviderError as exc:
+            failure_reason = str(exc)
+
+        gemini_key = (
+            ai_factory.settings.gemini_api_key.get_secret_value()
+            if ai_factory.settings.gemini_api_key
+            else ""
+        )
+        if gemini_key:
+            failure_reason = failure_reason.replace(gemini_key, "[REDACTED]")
+        logger.warning("Gemini summary failed; using rule-based summary: %s", failure_reason)
+        fallback_notice = "AI summary unavailable, showing rule-based summary. "
 
     if understanding["language"] == "hi":
         miss_txt = ", ".join(missing_labels) if missing_labels else "कोई नहीं"
-        return (
+        return fallback_notice + (
             f"मल्टी-एजेंट विश्लेषण पूरा हुआ (लक्ष्य: {understanding['intent']})। "
             f"तैयारी स्कोर: {readiness.get('readiness_score', 'N/A')}% (केवल दस्तावेज़ पूर्णता)। "
             f"लापता दस्तावेज़: {miss_txt}। कृपया आगे बढ़ने से पहले लंबित कार्य पूरे करें और ड्राफ्ट की समीक्षा करें।"
         )
     miss_txt = ", ".join(missing_labels) if missing_labels else "None"
-    return (
+    return fallback_notice + (
         f"Multi-agent workflow completed ({understanding['intent']}). "
         f"Readiness score: {readiness.get('readiness_score', 'N/A')}% (evidence completeness only, not approval probability). "
         f"Eligibility: {elig.get('outcome', 'Pending')}. Missing items: {miss_txt}."

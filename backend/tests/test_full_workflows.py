@@ -1,7 +1,11 @@
 """End-to-end tests for Auth, Claims lifecycle, Tool permissions, Intelligence, and Multi-Agent engine."""
 
-from fastapi.testclient import TestClient
+import logging
 
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from app.ai.providers.base import AIProviderError
 from app.ai.providers.factory import AIProviderFactory
 from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
 from app.core.config import Settings
@@ -225,3 +229,72 @@ def test_deterministic_intelligence_engines() -> None:
     deadline = calculate_policy_deadline(claim, policy)
     assert deadline["status"] == "PAST_POLICY_WINDOW"
     assert deadline["is_overdue"] is True
+
+
+def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
+    client: TestClient,
+    test_settings: Settings,
+    monkeypatch,
+    caplog,
+) -> None:
+    headers = _register_and_auth(client, "rejected-summary@example.com")
+    policy = client.post(
+        "/api/v1/policies",
+        headers=headers,
+        json={
+            "policy_number": "POL-REJECTED-1",
+            "scheme_name": "PMFBY Test Policy",
+            "crop_name": "Wheat",
+            "state": "Haryana",
+            "district": "Karnal",
+            "coverage_start_date": "2026-01-01",
+            "coverage_end_date": "2026-12-31",
+        },
+    )
+    assert policy.status_code == 201, policy.text
+    claim = client.post(
+        "/api/v1/claims",
+        headers=headers,
+        json={
+            "policy_id": policy.json()["id"],
+            "crop_name": "Wheat",
+            "damage_cause": "Hailstorm",
+            "damage_date": "2026-12-01",
+            "affected_area_hectares": 2.0,
+        },
+    )
+    assert claim.status_code == 201, claim.text
+    claim_id = claim.json()["id"]
+    with db_session(test_settings.db_path) as conn:
+        conn.execute("UPDATE claims SET status = 'REJECTED' WHERE id = ?", (claim_id,))
+        conn.commit()
+
+    detail = client.get(f"/api/v1/claims/{claim_id}", headers=headers).json()
+    expected_readiness = detail["intelligence"]["readiness"]["readiness_score"]
+    expected_missing = [item["label"] for item in detail["intelligence"]["gaps"]["missing_items"]]
+    assert len(expected_missing) == 5
+
+    test_key = "test-gemini-secret"
+    test_settings.gemini_api_key = SecretStr(test_key)
+    test_settings.gemini_model = "test-model"
+
+    def fail_gemini(*args, **kwargs):
+        raise AIProviderError(f"upstream rejected key {test_key}: temporary outage")
+
+    monkeypatch.setattr(AIProviderFactory, "generate", fail_gemini)
+    with caplog.at_level(logging.WARNING, logger="app.ai.agents.engine"):
+        response = client.post(
+            "/api/v1/agents/run",
+            headers=headers,
+            json={"claim_id": claim_id, "objective": "Help me appeal this rejected claim"},
+        )
+
+    assert response.status_code == 200, response.text
+    summary = response.json()["summary"]
+    assert summary.startswith("AI summary unavailable, showing rule-based summary.")
+    assert f"Readiness score: {expected_readiness}%" in summary
+    assert "Missing items: None" not in summary
+    for label in expected_missing:
+        assert label in summary
+    assert "upstream rejected key [REDACTED]: temporary outage" in caplog.text
+    assert test_key not in caplog.text
