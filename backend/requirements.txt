@@ -1,6 +1,17 @@
-fastapi>=0.115.0,<1.0.0
-uvicorn[standard]>=0.32.0,<1.0.0
-pydantic>=2.9.0,<3.0.0
-pydantic-settings>=2.6.0,<3.0.0
-python-dotenv>=1.0.1,<2.0.0
-httpx>=0.27.2,<1.0.0
+# Core runtime packages pinned to versions installed in the project venv.
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.5
+# Supabase 2.x requires httpx <0.29; use the latest compatible 0.28 release.
+httpx==0.28.1
+python-multipart==0.0.37
+
+# Imported by optional backend integrations and document handling.
+supabase>=2.10.0,<3.0.0
+pymupdf>=1.25.0,<2.0.0
+pytesseract>=0.3.13,<1.0.0
+pillow>=11.0.0,<12.0.0
+google-genai>=1.0.0,<2.0.0
+groq>=0.13.0,<1.0.0
