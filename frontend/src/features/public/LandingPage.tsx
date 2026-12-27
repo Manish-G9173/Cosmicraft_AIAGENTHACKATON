@@ -248,10 +248,14 @@ export function LandingPage() {
               {content.steps.map(([title, description], index) => {
                 const StepIcon = [FileSearch, UploadCloud, ShieldCheck, FileCheck2][index];
                 return (
-                  <article key={title} className="relative rounded-2xl border border-stone-200 bg-[#fbfcf8] p-5 shadow-sm">
+                  <article
+                    key={title}
+                    tabIndex={0}
+                    className="group relative rounded-2xl border border-stone-200 bg-[#fbfcf8] p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-600 hover:bg-emerald-50 hover:shadow-lg focus-visible:-translate-y-1 focus-visible:border-emerald-600 focus-visible:bg-emerald-50 focus-visible:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="text-3xl font-black tracking-tight text-emerald-900">0{index + 1}</span>
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-brand-800"><StepIcon className="h-5 w-5" /></span>
+                      <span className="text-3xl font-black tracking-tight text-emerald-900 transition-colors duration-200 group-hover:text-emerald-950 group-focus-visible:text-emerald-950 motion-reduce:transition-none">0{index + 1}</span>
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-brand-800 transition-colors duration-200 group-hover:bg-emerald-200 group-hover:text-emerald-950 group-focus-visible:bg-emerald-200 group-focus-visible:text-emerald-950 motion-reduce:transition-none"><StepIcon className="h-5 w-5" /></span>
                     </div>
                     <h3 className="mt-5 text-base font-extrabold text-slate-900">{title}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
@@ -297,8 +301,12 @@ export function LandingPage() {
             </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {content.features.map(([FeatureIcon, title, description], index) => (
-                <article key={title} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${["bg-emerald-100 text-emerald-900", "bg-amber-100 text-amber-900", "bg-sky-100 text-sky-900", "bg-violet-100 text-violet-900"][index]}`}><FeatureIcon className="h-5 w-5" /></span>
+                <article
+                  key={title}
+                  tabIndex={0}
+                  className="group rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-600 hover:bg-emerald-50 hover:shadow-lg focus-visible:-translate-y-1 focus-visible:border-emerald-600 focus-visible:bg-emerald-50 focus-visible:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none"
+                >
+                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-200 group-hover:brightness-90 group-focus-visible:brightness-90 motion-reduce:transition-none ${["bg-emerald-100 text-emerald-900", "bg-amber-100 text-amber-900", "bg-sky-100 text-sky-900", "bg-violet-100 text-violet-900"][index]}`}><FeatureIcon className="h-5 w-5" /></span>
                   <h3 className="mt-4 text-base font-extrabold text-slate-900">{title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
                 </article>
