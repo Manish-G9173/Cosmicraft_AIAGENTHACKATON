@@ -156,6 +156,12 @@ def _load_evidence(ctx: ToolContext, claim_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def _load_farmer_profile(ctx: ToolContext) -> dict[str, Any]:
+    return row_to_dict(
+        ctx.conn.execute("SELECT * FROM profiles WHERE id = ?", (ctx.farmer_id,)).fetchone()
+    ) or {}
+
+
 # --- 17 Real Tool Implementations ---
 
 def tool_get_farmer_profile(ctx: ToolContext, _args: EmptyArgs) -> dict[str, Any]:
@@ -347,7 +353,11 @@ def tool_compare_claim_facts(ctx: ToolContext, args: ClaimScopedArgs) -> dict[st
     farm = _load_farm(ctx, claim.get("farm_id"))
     policy = _load_policy(ctx, claim.get("policy_id"))
     evidence = _load_evidence(ctx, claim["id"])
-    return detect_contradictions(claim, farm, policy, evidence)
+    docs = _load_docs(ctx, claim["id"])
+    return detect_contradictions(
+        claim, farm, policy, evidence,
+        farmer=_load_farmer_profile(ctx), documents=docs,
+    )
 
 
 def tool_detect_missing_evidence(ctx: ToolContext, args: ClaimScopedArgs) -> dict[str, Any]:
@@ -371,7 +381,11 @@ def tool_detect_contradictions(ctx: ToolContext, args: ClaimScopedArgs) -> dict[
     farm = _load_farm(ctx, claim.get("farm_id"))
     policy = _load_policy(ctx, claim.get("policy_id"))
     evidence = _load_evidence(ctx, claim["id"])
-    result = detect_contradictions(claim, farm, policy, evidence)
+    docs = _load_docs(ctx, claim["id"])
+    result = detect_contradictions(
+        claim, farm, policy, evidence,
+        farmer=_load_farmer_profile(ctx), documents=docs,
+    )
     ctx.conn.execute(
         """
         INSERT INTO verification_results (id, claim_id, check_type, status, summary, details, source_references, created_at)
@@ -389,7 +403,10 @@ def tool_verify_claim_requirements(ctx: ToolContext, args: ClaimScopedArgs) -> d
     docs = _load_docs(ctx, claim["id"])
     evidence = _load_evidence(ctx, claim["id"])
     gaps = detect_evidence_gaps(docs, evidence, claim, policy)
-    contras = detect_contradictions(claim, farm, policy, evidence)
+    contras = detect_contradictions(
+        claim, farm, policy, evidence,
+        farmer=_load_farmer_profile(ctx), documents=docs,
+    )
     deadline = calculate_policy_deadline(claim, policy)
     elig = evaluate_eligibility(claim, policy, gaps, contras, deadline)
     readiness = compute_readiness_score(gaps, contras, evidence)
@@ -451,7 +468,14 @@ def tool_generate_claim_draft(ctx: ToolContext, args: ClaimScopedArgs) -> dict[s
     docs = _load_docs(ctx, claim["id"])
     evidence = _load_evidence(ctx, claim["id"])
     gaps = detect_evidence_gaps(docs, evidence, claim, policy if policy else None)
-    contras = detect_contradictions(claim, farm if farm else None, policy if policy else None, evidence)
+    contras = detect_contradictions(
+        claim,
+        farm if farm else None,
+        policy if policy else None,
+        evidence,
+        farmer=profile,
+        documents=docs,
+    )
     readiness = compute_readiness_score(gaps, contras, evidence)
 
     draft_text = (

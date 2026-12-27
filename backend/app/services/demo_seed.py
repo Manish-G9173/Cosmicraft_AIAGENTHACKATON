@@ -41,6 +41,62 @@ def _write_synthetic_pdf(target: Path, title: str, lines: list[str]) -> tuple[in
     return len(data), "\n".join([title, *lines])
 
 
+def _ensure_demo_area_mismatch_document(conn, upload_root: Path) -> None:
+    claim = conn.execute(
+        "SELECT id, policy_id FROM claims WHERE id = ?", ("demo-claim-001",)
+    ).fetchone()
+    if not claim:
+        return
+    existing = conn.execute(
+        "SELECT storage_path FROM documents WHERE id = ?",
+        ("demo-doc-area-mismatch",),
+    ).fetchone()
+    storage_path = f"{DEMO_USER_ID}/synthetic_demo_land_record_area_mismatch.pdf"
+    file_path = upload_root / storage_path
+    if existing and file_path.exists():
+        return
+
+    lines = [
+        "SYNTHETIC DEMO DOCUMENT - NOT AN OFFICIAL LAND RECORD",
+        "Insured Farmer: Ramesh Kumar (Demo Farmer)",
+        "Crop: Wheat",
+        "Policy Number: DEMO-PMFBY-HR-2026-0091",
+        "Khasra Number: KH-248/12",
+        "Recorded Area: 1.5 Hectares",
+        "DELIBERATE DEMO MISMATCH: Farm and policy records show 2.5 hectares.",
+    ]
+    file_size, extracted_text = _write_synthetic_pdf(
+        file_path,
+        "SYNTHETIC DEMO LAND RECORD WITH DELIBERATE AREA MISMATCH",
+        lines,
+    )
+    now = now_iso()
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO documents (
+          id, farmer_id, claim_id, policy_id, storage_path, original_filename,
+          mime_type, file_size_bytes, document_type, extraction_status,
+          extraction_method, extraction_confidence, extracted_text, pages_json,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'application/pdf', ?, 'SUPPORTING_DOCUMENT',
+          'COMPLETED', 'synthetic_demo_text', 1.0, ?, ?, ?, ?)
+        """,
+        (
+            "demo-doc-area-mismatch",
+            DEMO_USER_ID,
+            claim["id"],
+            claim["policy_id"],
+            storage_path,
+            "SYNTHETIC_DEMO_LAND_RECORD_AREA_MISMATCH.pdf",
+            file_size,
+            extracted_text,
+            '[{"page": 1}]',
+            now,
+            now,
+        ),
+    )
+
+
 def seed_demo_data(db_path: Path, upload_root: Path) -> None:
     """Create clearly labeled synthetic farmer, farm, policy, documents, and 2 demo claims."""
     now = now_iso()
@@ -53,6 +109,7 @@ def seed_demo_data(db_path: Path, upload_root: Path) -> None:
     with db_session(db_path) as conn:
         existing = conn.execute("SELECT id FROM auth_users WHERE id = ?", (DEMO_USER_ID,)).fetchone()
         if existing:
+            _ensure_demo_area_mismatch_document(conn, upload_root)
             return
 
         conn.execute(
@@ -163,7 +220,7 @@ def seed_demo_data(db_path: Path, upload_root: Path) -> None:
         int_lines = [
             "SYNTHETIC DEMO DOCUMENT",
             "Docket Ref: INT-HR-2026-88412",
-            "Farmer: Ramesh Kumar | Crop: Wheat | Area Affected: 2.0 Hectares",
+            "Farmer: Ramesh Kumar (Demo Farmer) | Crop: Wheat | Area Affected: 2.0 Hectares",
             f"Date of Loss: {damage_dt} | Reported Date: {today.isoformat()}",
             "Cause: Heavy Rainfall and Waterlogging in Karnal district.",
         ]
@@ -178,6 +235,8 @@ def seed_demo_data(db_path: Path, upload_root: Path) -> None:
             """,
             ("demo-doc-intimation", DEMO_USER_ID, claim1_id, int_rel, "demo_intimation_docket.pdf", int_size, int_text, to_json([{"page": 1, "text": int_text}]), now, now),
         )
+
+        _ensure_demo_area_mismatch_document(conn, upload_root)
 
         # Initial extracted evidence items for Claim 1
         conn.execute(

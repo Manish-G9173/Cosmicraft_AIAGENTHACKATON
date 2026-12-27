@@ -169,6 +169,9 @@ def run_orchestrator_workflow(
         if claim.get("policy_id")
         else None
     )
+    farmer = row_to_dict(
+        conn.execute("SELECT * FROM profiles WHERE id = ?", (farmer_id,)).fetchone()
+    )
     evidence_items = [
         dict(row)
         for row in conn.execute(
@@ -176,7 +179,9 @@ def run_orchestrator_workflow(
         ).fetchall()
     ]
     gaps = detect_evidence_gaps(docs, evidence_items, claim, policy)
-    contradictions = detect_contradictions(claim, farm, policy, evidence_items)
+    contradictions = detect_contradictions(
+        claim, farm, policy, evidence_items, farmer=farmer, documents=docs
+    )
     claim_assessment = {
         "gaps": gaps,
         "readiness": compute_readiness_score(gaps, contradictions, evidence_items),
@@ -341,7 +346,9 @@ def run_orchestrator_workflow(
         ).fetchall()
     ]
     latest_gaps = detect_evidence_gaps(docs, latest_evidence, claim, policy)
-    latest_contradictions = detect_contradictions(claim, farm, policy, latest_evidence)
+    latest_contradictions = detect_contradictions(
+        claim, farm, policy, latest_evidence, farmer=farmer, documents=docs
+    )
     claim_assessment = {
         "gaps": latest_gaps,
         "readiness": compute_readiness_score(latest_gaps, latest_contradictions, latest_evidence),

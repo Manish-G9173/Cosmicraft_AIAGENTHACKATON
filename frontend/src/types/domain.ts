@@ -231,6 +231,12 @@ export interface ClaimDetailResponse {
       contradiction_count: number;
       contradictions: Array<{ field: string; severity: string; message: string; sources: string[] }>;
       corroborated: Array<{ field: string; message: string }>;
+      checks: Array<{
+        field: string;
+        label: string;
+        status: "Match" | "Mismatch" | "Missing";
+        sources: Array<{ source: string; value: string }>;
+      }>;
       summary: string;
     };
     deadline: {

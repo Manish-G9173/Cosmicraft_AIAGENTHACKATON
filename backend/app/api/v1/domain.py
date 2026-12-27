@@ -427,6 +427,10 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
             "SELECT id, original_filename, mime_type, file_size_bytes, document_type, extraction_status, extraction_method, extraction_confidence, description, gps_latitude, gps_longitude, gps_consent, is_duplicate, created_at FROM documents WHERE claim_id = ? ORDER BY created_at DESC",
             (claim_id,),
         ).fetchall()]
+        crosscheck_docs = [dict(r) for r in conn.execute(
+            "SELECT id, original_filename, extracted_text FROM documents WHERE claim_id = ? ORDER BY created_at DESC",
+            (claim_id,),
+        ).fetchall()]
         evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items WHERE claim_id = ? ORDER BY extracted_at DESC", (claim_id,)).fetchall()]
         tasks = [dict(r) for r in conn.execute("SELECT * FROM claim_tasks WHERE claim_id = ? ORDER BY created_at DESC", (claim_id,)).fetchall()]
         reminders = [dict(r) for r in conn.execute("SELECT * FROM reminders WHERE claim_id = ? ORDER BY remind_at ASC", (claim_id,)).fetchall()]
@@ -434,7 +438,14 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
         runs = [dict(r) for r in conn.execute("SELECT id, agent_name, input_summary, selected_tool, execution_status, created_at FROM agent_runs WHERE claim_id = ? ORDER BY created_at DESC LIMIT 20", (claim_id,)).fetchall()]
 
         gaps = detect_evidence_gaps(docs, evidence, claim, policy)
-        contras = detect_contradictions(claim, farm, policy, evidence)
+        contras = detect_contradictions(
+            claim,
+            farm,
+            policy,
+            evidence,
+            farmer=user.get("profile"),
+            documents=crosscheck_docs,
+        )
         deadline = calculate_policy_deadline(claim, policy)
         eligibility = evaluate_eligibility(claim, policy, gaps, contras, deadline)
         readiness = compute_readiness_score(gaps, contras, evidence)

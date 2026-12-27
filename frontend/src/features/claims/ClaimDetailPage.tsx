@@ -333,6 +333,43 @@ export function ClaimDetailPage() {
         }
         onNextAction={() => setTab(intelligence.gaps.missing_count > 0 ? "documents" : "overview")}
       />
+      <section className="card-elevated p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900">Check before you submit</h2>
+          <span className="text-xs text-slate-500">Values shown with their available source</span>
+        </div>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {intelligence.contradictions.checks.map((check) => (
+            <li key={check.field} className="rounded-xl border border-stone-200 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-900">{check.label}</p>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                    check.status === "Match"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : check.status === "Mismatch"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {check.status}
+                </span>
+              </div>
+              {check.sources.length ? (
+                <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                  {check.sources.map((source, index) => (
+                    <li key={`${check.field}-${source.source}-${index}`}>
+                      <span className="font-semibold">{source.source}:</span> {source.value}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">No source value available.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       <div className="card-elevated flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 lg:flex-row lg:items-center">
         <div className="flex items-center gap-2 text-brand-900 lg:shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white">

@@ -133,7 +133,14 @@ def run_full_verification(claim_id: str, user: CurrentUser, settings: SettingsDe
         evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items WHERE claim_id = ?", (claim_id,)).fetchall()]
 
         gaps = detect_evidence_gaps(docs, evidence, claim, policy)
-        contras = detect_contradictions(claim, farm, policy, evidence)
+        contras = detect_contradictions(
+            claim,
+            farm,
+            policy,
+            evidence,
+            farmer=user.get("profile"),
+            documents=docs,
+        )
         deadline = calculate_policy_deadline(claim, policy)
         eligibility = evaluate_eligibility(claim, policy, gaps, contras, deadline)
         readiness = compute_readiness_score(gaps, contras, evidence)

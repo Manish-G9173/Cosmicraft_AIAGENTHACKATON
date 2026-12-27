@@ -5,6 +5,7 @@ eligibility evaluation, and evidence readiness scoring WITHOUT relying on LLMs f
 date, numeric, or completeness rules.
 """
 
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -77,11 +78,169 @@ def detect_evidence_gaps(
     }
 
 
+def _known_value(value: Any) -> bool:
+    if value is None:
+        return False
+    clean = str(value).strip()
+    return clean.casefold() not in {"", "n/a", "na", "none", "not uploaded yet", "unknown"}
+
+
+def _normalized_check_value(value: Any) -> str:
+    clean = re.sub(r"\(\s*demo farmer\s*\)", "", str(value), flags=re.IGNORECASE)
+    return "".join(char.casefold() for char in clean if char.isalnum())
+
+
+def _document_crosscheck_values(
+    documents: list[dict[str, Any]], evidence_items: list[dict[str, Any]]
+) -> dict[str, list[dict[str, Any]]]:
+    values: dict[str, list[dict[str, Any]]] = {
+        "farmer_name": [],
+        "crop": [],
+        "policy_number": [],
+        "khasra": [],
+        "area_affected": [],
+        "area_capacity": [],
+    }
+    patterns = {
+        "farmer_name": r"(?:^|[|\n])\s*(?:Insured\s+Farmer|Farmer(?:\s+Name)?)\s*[:#]\s*([^|\n\r]+)",
+        "crop": r"(?:^|[|\n])\s*Crop(?:\s+Name)?\s*[:#]\s*([^|\n\r,]+)",
+        "policy_number": r"(?:^|[|\n])\s*Policy(?:\s+(?:Number|No\.?))?\s*[:#]\s*([^|\n\r,]+)",
+        "khasra": r"(?:^|[|\n])\s*(?:Khasra(?:\s+(?:No\.?|Number))?|Survey\s+No\.?)\s*[:#]\s*([^|\n\r,]+)",
+    }
+    evidence_by_id = {str(doc.get("id")): doc for doc in documents if doc.get("id")}
+
+    def add(field: str, value: Any, source: str, role: str | None = None) -> None:
+        if not _known_value(value):
+            return
+        entry = {"source": source, "value": str(value).strip()}
+        if role:
+            entry["role"] = role
+        if entry not in values[field]:
+            values[field].append(entry)
+
+    for document in documents:
+        text = document.get("extracted_text") or ""
+        filename = document.get("original_filename") or "Uploaded document"
+        source = f"Uploaded document: {filename}"
+        for field, pattern in patterns.items():
+            for match in re.finditer(pattern, text, flags=re.IGNORECASE | re.MULTILINE):
+                add(field, match.group(1).strip(" .;"), source)
+        for match in re.finditer(
+            r"(?:^|[|\n])\s*(Insured\s+Area|Area\s+Affected|Affected\s+Area|Recorded\s+Area|Parcel\s+Area|Land\s+Area)\s*[:#]\s*([^|\n\r]+)",
+            text,
+            flags=re.IGNORECASE | re.MULTILINE,
+        ):
+            raw_area = match.group(2).strip(" .;")
+            number = re.search(r"\d+(?:,\d{3})*(?:\.\d+)?", raw_area)
+            unit = re.search(r"\b(?:ha|hectares?|hect\.)\b", raw_area, flags=re.IGNORECASE)
+            if number and unit:
+                area = float(number.group().replace(",", ""))
+                role = "affected" if "affected" in match.group(1).casefold() else "capacity"
+                field = "area_affected" if role == "affected" else "area_capacity"
+                add(field, area, source, role)
+
+    evidence_fields = {
+        "farmer_name": "farmer_name",
+        "crop_name": "crop",
+        "policy_number": "policy_number",
+        "land_record_khasra": "khasra",
+        "khasra_number": "khasra",
+        "affected_area_hectares": "area_affected",
+        "insured_area_hectares": "area_capacity",
+        "land_area_hectares": "area_capacity",
+    }
+    for item in evidence_items:
+        if str(item.get("verification_status", "")).upper() == "MISSING":
+            continue
+        field = evidence_fields.get(str(item.get("fact_key", "")).casefold())
+        if not field:
+            continue
+        value = item.get("fact_value")
+        source_doc = evidence_by_id.get(str(item.get("document_id")))
+        source_name = source_doc.get("original_filename") if source_doc else None
+        source = (
+            f"Uploaded document: {source_name}"
+            if source_name
+            else f"Extracted evidence: {item.get('id') or item.get('fact_key')}"
+        )
+        if field in {"area_affected", "area_capacity"}:
+            number = re.search(r"\d+(?:,\d{3})*(?:\.\d+)?", str(value or ""))
+            if not number:
+                continue
+            value = float(number.group().replace(",", ""))
+            add(field, value, source, "affected" if field == "area_affected" else "capacity")
+        else:
+            add(field, value, source)
+    return values
+
+
+def _comparison_check(
+    field: str, label: str, sources: list[dict[str, Any]]
+) -> dict[str, Any]:
+    distinct_values = {_normalized_check_value(entry["value"]) for entry in sources}
+    if len(sources) < 2:
+        status = "Missing"
+    elif len(distinct_values) == 1:
+        status = "Match"
+    else:
+        status = "Mismatch"
+    return {
+        "field": field,
+        "label": label,
+        "status": status,
+        "sources": [{"source": entry["source"], "value": entry["value"]} for entry in sources],
+    }
+
+
+def _area_comparison_check(
+    claim: dict[str, Any],
+    farm: dict[str, Any] | None,
+    policy: dict[str, Any] | None,
+    document_values: dict[str, list[dict[str, Any]]],
+) -> dict[str, Any]:
+    affected = list(document_values["area_affected"])
+    capacities = list(document_values["area_capacity"])
+    claim_area = claim.get("affected_area_hectares")
+    if _known_value(claim_area):
+        affected.insert(0, {"source": "Claim", "value": float(claim_area), "role": "affected"})
+    farm_area = farm.get("area_hectares") if farm else None
+    if _known_value(farm_area):
+        capacities.insert(0, {"source": "Farm record", "value": float(farm_area), "role": "capacity"})
+    insured_area = policy.get("insured_area_hectares") if policy else None
+    if _known_value(insured_area):
+        capacities.insert(0, {"source": "Policy record", "value": float(insured_area), "role": "capacity"})
+
+    all_sources = affected + capacities
+    if not _known_value(claim_area) or not affected or not capacities:
+        result_status = "Missing"
+    else:
+        affected_values = [float(entry["value"]) for entry in affected]
+        capacity_values = [float(entry["value"]) for entry in capacities]
+        mismatch = (
+            max(affected_values) - min(affected_values) > 0.01
+            or max(capacity_values) - min(capacity_values) > 0.01
+            or max(affected_values) > min(capacity_values) + 0.01
+        )
+        result_status = "Mismatch" if mismatch else "Match"
+
+    return {
+        "field": "affected_vs_insured_area",
+        "label": "Affected vs insured area",
+        "status": result_status,
+        "sources": [
+            {"source": entry["source"], "value": f"{float(entry['value']):g} ha"}
+            for entry in all_sources
+        ],
+    }
+
+
 def detect_contradictions(
     claim: dict[str, Any],
     farm: dict[str, Any] | None,
     policy: dict[str, Any] | None,
     evidence_items: list[dict[str, Any]],
+    farmer: dict[str, Any] | None = None,
+    documents: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Deterministically compare crop, area, dates, and location across records."""
     contradictions: list[dict[str, Any]] = []
@@ -191,10 +350,58 @@ def detect_contradictions(
             except ValueError:
                 pass
 
+    document_values = _document_crosscheck_values(documents or [], evidence_items)
+    farmer_name_sources = []
+    farmer_name = farmer.get("full_name") if farmer else None
+    if _known_value(farmer_name):
+        farmer_name_sources.append({"source": "Farmer profile", "value": str(farmer_name).strip()})
+    farmer_name_sources.extend(document_values["farmer_name"])
+
+    crop_sources = []
+    if _known_value(claim.get("crop_name")):
+        crop_sources.append({"source": "Claim", "value": str(claim["crop_name"]).strip()})
+    if policy and _known_value(policy.get("crop_name")):
+        crop_sources.append({"source": "Policy record", "value": str(policy["crop_name"]).strip()})
+    crop_sources.extend(document_values["crop"])
+
+    policy_number_sources = []
+    if policy and _known_value(policy.get("policy_number")):
+        policy_number_sources.append({"source": "Policy record linked to claim", "value": str(policy["policy_number"]).strip()})
+    policy_number_sources.extend(document_values["policy_number"])
+
+    khasra_sources = []
+    if farm and _known_value(farm.get("survey_or_khasra_number")):
+        khasra_sources.append({"source": "Farm record", "value": str(farm["survey_or_khasra_number"]).strip()})
+    khasra_sources.extend(document_values["khasra"])
+
+    checks = [
+        _comparison_check("farmer_name", "Farmer name", farmer_name_sources),
+        _comparison_check("crop", "Crop", crop_sources),
+        _area_comparison_check(claim, farm, policy, document_values),
+        _comparison_check("khasra", "Khasra number", khasra_sources),
+        _comparison_check("policy_number", "Policy number", policy_number_sources),
+    ]
+    contradiction_fields = {item["field"] for item in contradictions}
+    for check in checks:
+        if check["status"] != "Mismatch" or check["field"] in contradiction_fields:
+            continue
+        values_summary = "; ".join(
+            f"{source['source']}: {source['value']}" for source in check["sources"]
+        )
+        contradictions.append(
+            {
+                "field": check["field"],
+                "severity": "HIGH",
+                "message": f"{check['label']} values differ across available records: {values_summary}.",
+                "sources": [source["source"] for source in check["sources"]],
+            }
+        )
+
     return {
         "contradiction_count": len(contradictions),
         "contradictions": contradictions,
         "corroborated": corroborated,
+        "checks": checks,
         "summary": (
             f"Found {len(contradictions)} contradiction(s) and {len(corroborated)} corroborated check(s)."
         ),
