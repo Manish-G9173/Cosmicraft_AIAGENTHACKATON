@@ -144,7 +144,7 @@ export function ThreeQuestionsBanner({
   onNextAction?: () => void;
 }) {
   return (
-    <div className="grid gap-3 rounded-2xl border border-brand-200/70 bg-gradient-to-br from-brand-900 via-brand-800 to-[#115e4b] p-4 text-white shadow-md sm:p-5 lg:grid-cols-3">
+    <div className="app-card-hover grid gap-3 rounded-2xl border border-brand-200/70 bg-gradient-to-br from-brand-900 via-brand-800 to-[#115e4b] p-4 text-white shadow-md sm:p-5 lg:grid-cols-3" data-hover-panel>
       <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur-xs">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-200">
           <Compass className="h-4 w-4" />

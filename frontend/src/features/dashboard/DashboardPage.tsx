@@ -196,7 +196,7 @@ export function DashboardPage() {
       {/* Visual KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className={`card-elevated border-t-4 p-5 ${c.accent}`}>
+          <div key={c.label} className={`card-elevated app-card-hover border-t-4 p-5 ${c.accent}`}>
             <div className="flex items-center justify-between">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{c.label}</p>
               <span className={`rounded-xl p-2 ${c.iconBg}`}>
@@ -211,7 +211,7 @@ export function DashboardPage() {
       {/* Main Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Active Claims with Readiness Rings */}
-        <section className="card-elevated overflow-hidden lg:col-span-2">
+        <section className="card-elevated app-card-hover overflow-hidden lg:col-span-2" data-hover-panel>
           <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4">
             <h2 className="text-base font-bold text-slate-900">
               {language === "hi" ? "सक्रिय व पिछले दावे" : "Active & Recent Claims"}
@@ -234,7 +234,8 @@ export function DashboardPage() {
               data.recent_claims.map((claim) => (
                 <div
                   key={claim.id}
-                  className="flex flex-wrap items-center justify-between gap-4 p-5 transition hover:bg-stone-50/70"
+                  className="app-card-hover flex flex-wrap items-center justify-between gap-4 p-5 transition hover:bg-stone-50/70"
+                  data-hover-row
                 >
                   <div className="flex items-center gap-4">
                     <ReadinessRing
@@ -291,7 +292,7 @@ export function DashboardPage() {
 
         {/* Right Column: Reminders & Tasks */}
         <div className="space-y-6">
-          <section className="card-elevated p-5">
+          <section className="card-elevated app-card-hover p-5" data-hover-panel>
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                 <Bell className="h-4 w-4 text-harvest-500" />
@@ -308,7 +309,7 @@ export function DashboardPage() {
             ) : (
               <ul className="mt-3 space-y-2.5">
                 {data.upcoming_reminders.map((r) => (
-                  <li key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                  <li key={r.id} className="app-card-hover rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs" data-hover-row>
                     <p className="font-bold text-amber-950">{r.title}</p>
                     <p className="mt-0.5 text-amber-900">
                       {language === "hi" ? "समय-सीमा:" : "Due:"} <strong>{r.remind_at.slice(0, 10)}</strong> · {r.claim_reference}
@@ -319,7 +320,7 @@ export function DashboardPage() {
             )}
           </section>
 
-          <section className="card-elevated p-5">
+          <section className="card-elevated app-card-hover p-5" data-hover-panel>
             <h2 className="text-base font-bold text-slate-900">
               {language === "hi" ? "बाकी कार्य" : "Pending Checklist"}
             </h2>
@@ -332,7 +333,7 @@ export function DashboardPage() {
             ) : (
               <ul className="mt-3 space-y-2.5">
                 {data.open_tasks.slice(0, 5).map((t) => (
-                  <li key={t.id} className="flex items-start gap-2.5 rounded-xl border border-stone-200 p-3">
+                  <li key={t.id} className="app-card-hover flex items-start gap-2.5 rounded-xl border border-stone-200 p-3" data-hover-row>
                     <button
                       type="button"
                       aria-label={
@@ -366,7 +367,7 @@ export function DashboardPage() {
 
       {/* Recent Real AI Agent Log */}
       {data.recent_agent_activity.length > 0 ? (
-        <section className="card-elevated p-5">
+        <section className="card-elevated app-card-hover p-5" data-hover-panel>
           <div className="flex items-center gap-2">
             <Bot className="h-5 w-5 text-brand-700" />
             <h2 className="text-base font-bold text-slate-900">
@@ -375,7 +376,7 @@ export function DashboardPage() {
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {data.recent_agent_activity.slice(0, 4).map((run) => (
-              <div key={run.id} className="rounded-xl border border-stone-200 bg-[#fafaf6] p-3.5 text-xs">
+              <div key={run.id} className="app-card-hover rounded-xl border border-stone-200 bg-[#fafaf6] p-3.5 text-xs">
                 <span className="inline-block rounded-md bg-brand-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                   {language === "hi"
                     ? `${AGENT_NAMES_HI[run.agent_name] || run.agent_name} एजेंट`

@@ -80,7 +80,7 @@ export function FarmsPoliciesPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Farms */}
-        <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+        <section className="app-card-hover space-y-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs" data-hover-panel>
           <h2 className="text-lg font-semibold text-slate-900">Registered Farms ({farms.length})</h2>
           <form onSubmit={(e) => void addFarm(e)} className="grid gap-3 rounded-lg bg-stone-50 p-4 sm:grid-cols-2">
             <input
@@ -130,7 +130,7 @@ export function FarmsPoliciesPage() {
 
           <ul className="space-y-2.5">
             {farms.map((f) => (
-              <li key={f.id} className="flex items-start justify-between rounded-lg border border-stone-200 p-3.5 text-sm">
+              <li key={f.id} className="app-card-hover flex items-start justify-between rounded-lg border border-stone-200 p-3.5 text-sm" data-hover-row>
                 <div>
                   <p className="font-semibold text-slate-900">{f.farm_name}</p>
                   <p className="text-xs text-slate-600">
@@ -151,7 +151,7 @@ export function FarmsPoliciesPage() {
         </section>
 
         {/* Policies */}
-        <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+        <section className="app-card-hover space-y-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs" data-hover-panel>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
             <ShieldCheck className="h-5 w-5 text-brand-700" />
             <span>Insurance Policies ({policies.length})</span>
@@ -212,7 +212,7 @@ export function FarmsPoliciesPage() {
 
           <ul className="space-y-2.5">
             {policies.map((p) => (
-              <li key={p.id} className="rounded-lg border border-stone-200 p-3.5 text-sm">
+              <li key={p.id} className="app-card-hover rounded-lg border border-stone-200 p-3.5 text-sm" data-hover-row>
                 <p className="font-semibold text-slate-900">{p.scheme_name}</p>
                 <p className="mt-0.5 text-xs text-slate-600">
                   Policy #: {p.policy_number || "N/A"} · Crop: {p.crop_name || "Any"} · {p.district || ""}, {p.state || ""}

@@ -35,14 +35,14 @@ export function TasksRemindersPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+        <section className="app-card-hover rounded-xl border border-stone-200 bg-white p-5 shadow-xs" data-hover-panel>
           <h2 className="text-lg font-semibold text-slate-900">Farmer Action Tasks ({tasks.length})</h2>
           {tasks.length === 0 ? (
             <p className="mt-4 text-sm text-slate-500">No tasks yet. Run the AI agents on a claim to identify missing items.</p>
           ) : (
             <ul className="mt-4 space-y-3">
               {tasks.map((t) => (
-                <li key={t.id} className="flex items-start gap-3 rounded-lg border border-stone-200 p-3.5">
+                <li key={t.id} className="app-card-hover flex items-start gap-3 rounded-lg border border-stone-200 p-3.5" data-hover-row>
                   <button
                     type="button"
                     aria-label="Toggle task status"
@@ -72,7 +72,7 @@ export function TasksRemindersPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+        <section className="app-card-hover rounded-xl border border-stone-200 bg-white p-5 shadow-xs" data-hover-panel>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
             <Bell className="h-5 w-5 text-brand-700" />
             <span>Reminders ({reminders.length})</span>
@@ -82,7 +82,7 @@ export function TasksRemindersPage() {
           ) : (
             <ul className="mt-4 space-y-3">
               {reminders.map((r) => (
-                <li key={r.id} className="rounded-lg border border-stone-200 p-3.5 text-sm">
+                <li key={r.id} className="app-card-hover rounded-lg border border-stone-200 p-3.5 text-sm" data-hover-row>
                   <div className="flex items-start justify-between gap-2">
                     <p className={`font-semibold ${r.is_acknowledged ? "text-slate-400 line-through" : "text-slate-900"}`}>
                       {r.title}

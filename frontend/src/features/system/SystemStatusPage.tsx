@@ -49,7 +49,8 @@ export function SystemStatusPage() {
 
       <section
         aria-live="polite"
-        className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
+        className="app-card-hover rounded-xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
+        data-hover-panel
       >
         {healthQuery.isLoading ? (
           <p className="text-sm text-slate-600">Connecting to backend at {API_BASE_URL}…</p>
@@ -115,7 +116,7 @@ export function SystemStatusPage() {
 
       {readiness ? (
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-xs lg:col-span-2">
+          <div className="app-card-hover overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-xs lg:col-span-2" data-hover-panel>
             <div className="border-b border-stone-200 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">Subsystem Readiness</h2>
               <p className="mt-0.5 text-xs text-slate-600">
@@ -145,7 +146,7 @@ export function SystemStatusPage() {
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {readiness.components.map((component) => (
-                  <tr key={component.name}>
+                  <tr key={component.name} className="app-card-hover" data-hover-row>
                     <th scope="row" className="whitespace-nowrap px-5 py-3.5 font-medium text-slate-900">
                       {formatComponentName(component.name)}
                     </th>
@@ -164,7 +165,7 @@ export function SystemStatusPage() {
             </table>
           </div>
 
-          <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+          <div className="app-card-hover rounded-xl border border-stone-200 bg-white p-5 shadow-xs" data-hover-panel>
             <h2 className="text-base font-semibold text-slate-900">Execution Guardrails</h2>
             <p className="mt-1 text-xs text-slate-600">
               Configured backend safety limits enforced before agent execution begins in Milestone 5.

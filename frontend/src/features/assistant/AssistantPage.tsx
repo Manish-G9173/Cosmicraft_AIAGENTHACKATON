@@ -173,7 +173,7 @@ export function AssistantPage() {
   const prompts = language === "hi" ? QUICK_PROMPTS_HI : QUICK_PROMPTS_EN;
 
   return (
-    <div className="card-elevated mx-auto flex h-[calc(100vh-9.5rem)] max-w-4xl flex-col overflow-hidden">
+    <div className="card-elevated app-card-hover mx-auto flex h-[calc(100vh-9.5rem)] max-w-4xl flex-col overflow-hidden" data-hover-panel>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-gradient-to-r from-brand-900 to-[#115e4b] px-5 py-4 text-white">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-slate-950">

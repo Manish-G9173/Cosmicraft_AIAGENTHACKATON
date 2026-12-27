@@ -32,6 +32,35 @@ body {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -16px rgba(15, 92, 54, 0.14);
 }
 
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .app-card-hover {
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease, background-color 200ms ease;
+  }
+
+  .app-card-hover:not([data-hover-panel]):not([data-hover-row]):hover,
+  .app-card-hover:not([data-hover-panel]):not([data-hover-row]):focus-within {
+    transform: translateY(-2px);
+    border-color: #059669;
+    background-color: #f0fdf4;
+    box-shadow: 0 12px 24px -12px rgba(6, 78, 59, 0.32);
+  }
+
+  .app-card-hover[data-hover-panel]:hover,
+  .app-card-hover[data-hover-panel]:focus-within {
+    border-color: #059669;
+  }
+
+  .app-card-hover[data-hover-row] {
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .app-card-hover[data-hover-row]:hover,
+  .app-card-hover[data-hover-row]:focus-within {
+    border-color: #6ee7b7;
+    background-color: #f0fdf4;
+  }
+}
+
 [data-scroll-reveal-root].scroll-reveal-ready [data-scroll-reveal] {
   opacity: 0;
   transform: translateY(16px);

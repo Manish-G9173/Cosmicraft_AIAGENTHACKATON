@@ -282,7 +282,7 @@ export function ClaimDetailPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="card-elevated p-5 sm:p-6">
+      <div className="card-elevated app-card-hover p-5 sm:p-6" data-hover-panel>
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="flex items-start gap-4">
             <ReadinessRing
@@ -343,7 +343,7 @@ export function ClaimDetailPage() {
           <LifecycleStepper status={claim.status} language={language} />
         </div>
       </div>
-      <div className="card-elevated flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 sm:p-5 lg:flex-row lg:items-center">
+      <div className="card-elevated app-card-hover flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 sm:p-5 lg:flex-row lg:items-center" data-hover-panel>
         <div className="flex items-center gap-2 text-brand-900 lg:shrink-0">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white">
             <Bot className="h-4 w-4" />
@@ -369,7 +369,7 @@ export function ClaimDetailPage() {
           <span>{busy ? "Running Agents…" : "Run AI Agents"}</span>
         </button>
       </div>
-      <section className="card-elevated p-4 sm:p-5">
+      <section className="card-elevated app-card-hover p-4 sm:p-5" data-hover-panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-900">Check before you submit</h2>
@@ -386,13 +386,14 @@ export function ClaimDetailPage() {
           {intelligence.contradictions.checks.map((check) => (
             <li
               key={check.field}
-              className={`min-w-0 rounded-xl border p-3 ${
+              className={`app-card-hover min-w-0 rounded-xl border p-3 ${
                 check.status === "Mismatch"
                   ? "border-red-300 bg-red-50/70 ring-1 ring-red-100"
                   : check.status === "Match"
                     ? "border-emerald-100 bg-emerald-50/30"
-                    : "border-stone-200 bg-white"
+                  : "border-stone-200 bg-white"
               }`}
+              data-hover-row
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-slate-900">{check.label}</p>
@@ -424,7 +425,7 @@ export function ClaimDetailPage() {
         </ul>
       </section>
       {["SUBMITTED", "UNDER_REVIEW"].includes(claim.status) ? (
-        <section className="card-elevated border border-sky-200 bg-sky-50/70 p-4 sm:p-5">
+        <section className="card-elevated app-card-hover border border-sky-200 bg-sky-50/70 p-4 sm:p-5" data-hover-panel>
           <h2 className="text-base font-bold text-sky-950">What happens after uploading &amp; submitting?</h2>
           <ol className="mt-3 grid gap-2 text-xs text-sky-950 sm:grid-cols-2">
             <li className="rounded-lg bg-white/80 p-3"><strong>1. Keep a copy.</strong> Download the ClaimSaathi preparation PDF using the button above.</li>
@@ -481,7 +482,7 @@ export function ClaimDetailPage() {
       {tab === "overview" ? (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">
                   {language === "hi" ? "आधिकारिक रिपोर्टिंग मार्गदर्शन" : "Official Reporting Channel"}
@@ -502,7 +503,7 @@ export function ClaimDetailPage() {
                 ))}
               </ol>
             </section>
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">
                   Draft Crop-Loss Intimation Letter
@@ -519,7 +520,7 @@ export function ClaimDetailPage() {
                 {intimation_letter}
               </pre>
             </section>
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="text-base font-bold text-slate-900">Human-in-the-Loop Approval & Official Ref</h2>
               <p className="mt-1 text-xs text-slate-600">
                 ClaimSaathi NEVER submits automatically or fabricates claim IDs. Approve your draft first, then record your verified insurer docket reference when submitted.
@@ -565,7 +566,7 @@ export function ClaimDetailPage() {
           </div>
 
           <div className="space-y-5">
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="text-base font-bold text-slate-900">Case Summary</h2>
               <dl className="mt-3 space-y-2 text-xs">
                 <div className="flex justify-between"><dt className="text-slate-500">Farm:</dt><dd className="font-bold text-right">{farm?.farm_name || "Unlinked"}</dd></div>
@@ -576,7 +577,7 @@ export function ClaimDetailPage() {
               </dl>
             </section>
 
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="text-base font-bold text-slate-900">Follow-Up Notes</h2>
               {data.automation_demo_mode ? (
                 <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs font-semibold text-amber-900">
@@ -608,11 +609,11 @@ export function ClaimDetailPage() {
               </button>
             </section>
 
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="text-base font-bold text-slate-900">Pending Tasks ({visibleTasks.filter((t) => t.status !== "DONE").length})</h2>
               <ul className="mt-3 space-y-2">
                 {visibleTasks.slice(0, 5).map((t) => (
-                  <li key={t.id} className="rounded-xl border border-stone-200 p-2.5 text-xs">
+                  <li key={t.id} className="app-card-hover rounded-xl border border-stone-200 p-2.5 text-xs" data-hover-row>
                     <div className="flex items-center justify-between gap-2">
                       <span className={t.status === "DONE" ? "line-through text-slate-400" : "font-semibold"}>{t.title}</span>
                       <PriorityBadge priority={t.priority} />
@@ -626,7 +627,7 @@ export function ClaimDetailPage() {
       ) : null}
       {tab === "documents" ? (
         <div className="space-y-5">
-          <div className="card-elevated space-y-4 border-2 border-dashed border-brand-200 bg-brand-50/40 p-5">
+          <div className="card-elevated app-card-hover space-y-4 border-2 border-dashed border-brand-200 bg-brand-50/40 p-5" data-hover-panel>
             <div className="grid gap-3 md:grid-cols-3">
               <select
                 value={docTypeOverride}
@@ -676,7 +677,7 @@ export function ClaimDetailPage() {
             </div>
           </div>
 
-          <div className="card-elevated overflow-x-auto">
+          <div className="card-elevated app-card-hover overflow-x-auto" data-hover-panel>
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-stone-200 bg-stone-50 text-xs font-bold uppercase text-slate-600">
@@ -739,11 +740,11 @@ export function ClaimDetailPage() {
             </table>
           </div>
 
-          <section className="card-elevated p-5">
+          <section className="card-elevated app-card-hover p-5" data-hover-panel>
             <h2 className="text-base font-bold text-slate-900">Evidence Gap Checklist</h2>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {intelligence.gaps.missing_items.map((m) => (
-                <li key={m.requirement} className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                <li key={m.requirement} className="app-card-hover rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs" data-hover-row>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-amber-950">{m.label}</span>
                     <PriorityBadge priority={m.priority} />
@@ -752,7 +753,7 @@ export function ClaimDetailPage() {
                 </li>
               ))}
               {intelligence.gaps.present_items.map((p) => (
-                <li key={p.requirement} className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
+                <li key={p.requirement} className="app-card-hover flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs" data-hover-row>
                   <span className="font-bold text-emerald-950">{p.label}</span>
                   <EvidenceStatusBadge status="VERIFIED" />
                 </li>
@@ -763,11 +764,11 @@ export function ClaimDetailPage() {
       ) : null}
       {tab === "timeline" ? (
         <div className="grid gap-6 lg:grid-cols-3">
-          <section className="card-elevated p-5 lg:col-span-2">
+          <section className="card-elevated app-card-hover p-5 lg:col-span-2" data-hover-panel>
             <h2 className="text-base font-bold text-slate-900">Chronological Evidence Timeline</h2>
             <ol className="mt-4 space-y-3 border-l-2 border-brand-200 pl-5">
               {timeline.map((ev, i) => (
-                <li key={i} className="relative rounded-xl border border-stone-200 bg-[#fafaf6] p-3.5 text-xs">
+                <li key={i} className="app-card-hover relative rounded-xl border border-stone-200 bg-[#fafaf6] p-3.5 text-xs" data-hover-row>
                   <span className="absolute -left-[27px] top-4 h-3 w-3 rounded-full border-2 border-white bg-brand-700" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-900">
@@ -783,34 +784,34 @@ export function ClaimDetailPage() {
           </section>
 
           <div className="space-y-5">
-            <Suspense fallback={<section className="card-elevated p-5 text-xs text-slate-500">Loading rainfall chart…</section>}>
+            <Suspense fallback={<section className="card-elevated app-card-hover p-5 text-xs text-slate-500" data-hover-panel>Loading rainfall chart…</section>}>
               <WeatherChartCard claimId={claimId} />
             </Suspense>
 
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                 <ShieldAlert className="h-5 w-5 text-red-600" />
                 Contradictions ({intelligence.contradictions.contradiction_count})
               </h2>
               <ul className="mt-3 space-y-2 text-xs">
                 {intelligence.contradictions.contradictions.map((c, i) => (
-                  <li key={i} className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-900">
+                  <li key={i} className="app-card-hover rounded-xl border border-red-200 bg-red-50 p-3 text-red-900" data-hover-row>
                     <strong>{c.field}:</strong> {c.message}
                   </li>
                 ))}
                 {intelligence.contradictions.corroborated.map((c, i) => (
-                  <li key={i} className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+                  <li key={i} className="app-card-hover rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900" data-hover-row>
                     ✓ {c.message}
                   </li>
                 ))}
               </ul>
             </section>
 
-            <section className="card-elevated p-5">
+            <section className="card-elevated app-card-hover p-5" data-hover-panel>
               <h2 className="text-base font-bold text-slate-900">Extracted Facts ({evidence_items.length})</h2>
               <ul className="mt-3 space-y-2">
                 {evidence_items.slice(0, 6).map((ev) => (
-                  <li key={ev.id} className="flex items-start justify-between gap-2 rounded-lg border border-stone-200 p-2.5 text-xs">
+                  <li key={ev.id} className="app-card-hover flex items-start justify-between gap-2 rounded-lg border border-stone-200 p-2.5 text-xs" data-hover-row>
                     <span className="font-medium text-slate-800">{ev.fact_key}: {ev.fact_value}</span>
                     <EvidenceStatusBadge status={ev.verification_status} />
                   </li>
@@ -822,7 +823,7 @@ export function ClaimDetailPage() {
       ) : null}
       {tab === "policy" ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="card-elevated p-5">
+          <section className="card-elevated app-card-hover p-5" data-hover-panel>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <AlertTriangle className="h-5 w-5 text-harvest-500" />
               Deadline Guardian
@@ -842,7 +843,7 @@ export function ClaimDetailPage() {
             </p>
           </section>
 
-          <section className="card-elevated p-5">
+          <section className="card-elevated app-card-hover p-5" data-hover-panel>
             <h2 className="text-base font-bold text-slate-900">Eligibility & Policy Basis</h2>
             <p className="mt-2 inline-block rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-bold text-brand-900">
               {intelligence.eligibility.outcome}
@@ -863,7 +864,7 @@ export function ClaimDetailPage() {
       ) : null}
 
       {tab === "agents" ? (
-        <section className="card-elevated p-5">
+        <section className="card-elevated app-card-hover p-5" data-hover-panel>
           <h2 className="text-base font-bold text-slate-900">Real Persisted Agent Execution Log</h2>
           <p className="mt-1 text-xs text-slate-600">Every Orchestrator step, selected agent, controlled tool call, and result stored in DB.</p>
           {displayedWorkflow ? (
@@ -887,7 +888,7 @@ export function ClaimDetailPage() {
           ) : null}
           <ol className="mt-4 space-y-3 border-l-2 border-brand-200 pl-5">
             {agentRuns.map((run) => (
-              <li key={run.id} className="relative rounded-xl border border-stone-200 bg-[#fafaf6] p-4 text-xs">
+              <li key={run.id} className="app-card-hover relative rounded-xl border border-stone-200 bg-[#fafaf6] p-4 text-xs" data-hover-row>
                 <span className="absolute -left-[27px] top-4 h-3 w-3 rounded-full border-2 border-white bg-brand-700" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -918,7 +919,7 @@ export function ClaimDetailPage() {
       ) : null}
       {tab === "rejection" ? (
         <div className="space-y-5">
-          <div className="card-elevated flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="card-elevated app-card-hover flex flex-wrap items-center justify-between gap-4 p-5" data-hover-panel>
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                 <Scale className="h-5 w-5 text-brand-700" />
@@ -942,7 +943,7 @@ export function ClaimDetailPage() {
           </div>
 
           {rejections.map((r) => (
-            <div key={r.id} className="card-elevated space-y-4 p-5">
+            <div key={r.id} className="card-elevated app-card-hover space-y-4 p-5">
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="rounded-xl bg-red-50 p-3.5 text-xs text-red-950">
                   <h3 className="font-bold">Rejection Reasons</h3>

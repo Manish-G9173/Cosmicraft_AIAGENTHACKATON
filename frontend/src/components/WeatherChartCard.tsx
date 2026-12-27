@@ -37,7 +37,7 @@ export function WeatherChartCard({ claimId }: { claimId: string }) {
   }, [claimId]);
 
   return (
-    <section className="card-elevated p-5">
+    <section className="card-elevated app-card-hover p-5" data-hover-panel>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">7-Day Historical Weather</h2>

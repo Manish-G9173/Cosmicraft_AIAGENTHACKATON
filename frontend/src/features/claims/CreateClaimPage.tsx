@@ -90,7 +90,7 @@ export function CreateClaimPage() {
         </p>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="card-elevated space-y-6 p-6 sm:p-7">
+      <form onSubmit={(e) => void handleSubmit(e)} className="card-elevated app-card-hover space-y-6 p-6 sm:p-7" data-hover-panel>
         {/* Step 1: Big Visual Damage Type Picker */}
         <div>
           <p className="text-sm font-bold text-slate-900">
@@ -107,7 +107,7 @@ export function CreateClaimPage() {
                     setDamageCause(d.value);
                     setLossCategory(d.cat);
                   }}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3.5 text-center transition ${
+                  className={`cursor-pointer flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3.5 text-center transition ${
                     active
                       ? "border-brand-700 bg-brand-50 text-brand-900 shadow-sm"
                       : "border-stone-200 bg-white text-slate-700 hover:border-brand-300"

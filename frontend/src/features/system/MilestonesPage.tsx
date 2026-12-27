@@ -83,7 +83,7 @@ export function MilestonesPage() {
         {MILESTONES.map((item) => (
           <li
             key={item.number}
-            className="flex items-start gap-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs"
+            className="app-card-hover flex items-start gap-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs"
           >
             {item.complete ? (
               <CheckCircle2

@@ -38,13 +38,13 @@ export function ClaimsListPage() {
       {isLoading ? (
         <p className="text-sm text-slate-600">Loading claims…</p>
       ) : claims.length === 0 ? (
-        <div className="card-elevated p-10 text-center text-sm text-slate-600">
+        <div className="card-elevated app-card-hover p-10 text-center text-sm text-slate-600" data-hover-panel>
           No claims yet. Tap <strong>Report Crop Loss</strong> to start.
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {claims.map((claim) => (
-            <div key={claim.id} className="card-elevated flex flex-col justify-between p-5">
+            <div key={claim.id} className="card-elevated app-card-hover flex flex-col justify-between p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">

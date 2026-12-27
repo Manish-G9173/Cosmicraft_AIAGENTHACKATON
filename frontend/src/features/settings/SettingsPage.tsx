@@ -42,7 +42,7 @@ export function SettingsPage() {
         </p>
       </div>
 
-      <form onSubmit={(e) => void handleSave(e)} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
+      <form onSubmit={(e) => void handleSave(e)} className="app-card-hover space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-xs" data-hover-panel>
         <div>
           <label className="block text-xs font-semibold text-slate-700">Full Name</label>
           <input
@@ -99,7 +99,7 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-xl border border-stone-200 bg-[#fafaf6] p-3 text-xs text-slate-700">
+        <label className="app-card-hover cursor-pointer flex items-start gap-2.5 rounded-xl border border-stone-200 bg-[#fafaf6] p-3 text-xs text-slate-700">
           <input
             type="checkbox"
             checked={notifConsent}
