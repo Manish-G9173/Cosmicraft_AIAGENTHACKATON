@@ -11,11 +11,10 @@ import {
   Sprout,
   UploadCloud,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
 import { claimApi } from "@/services/claimApi";
-import { CropFieldReveal } from "@/components/CropFieldReveal";
 
 const copy = {
   en: {
@@ -135,7 +134,33 @@ export function LandingPage() {
   const navigate = useNavigate();
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoError, setDemoError] = useState("");
+  const [spotlightEnabled, setSpotlightEnabled] = useState(false);
+  const [spotlightVisible, setSpotlightVisible] = useState(false);
+  const [spotlightPosition, setSpotlightPosition] = useState<{ x: number; y: number } | null>(null);
   const content = copy[language];
+
+  useEffect(() => {
+    const pointerQuery = window.matchMedia(
+      "(hover: hover) and (pointer: fine) and (any-pointer: fine) and (not (any-pointer: coarse))",
+    );
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updateSpotlightSupport = () => {
+      const enabled = pointerQuery.matches && !motionQuery.matches;
+      setSpotlightEnabled(enabled);
+      if (!enabled) {
+        setSpotlightVisible(false);
+        setSpotlightPosition(null);
+      }
+    };
+
+    updateSpotlightSupport();
+    pointerQuery.addEventListener("change", updateSpotlightSupport);
+    motionQuery.addEventListener("change", updateSpotlightSupport);
+    return () => {
+      pointerQuery.removeEventListener("change", updateSpotlightSupport);
+      motionQuery.removeEventListener("change", updateSpotlightSupport);
+    };
+  }, []);
 
   const setPageLanguage = (nextLanguage: "en" | "hi") => {
     setLanguage(nextLanguage);
@@ -154,6 +179,29 @@ export function LandingPage() {
       setDemoLoading(false);
     }
   };
+
+  const moveHeroSpotlight = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== "mouse") {
+      setSpotlightVisible(false);
+      return;
+    }
+    if (!spotlightEnabled) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setSpotlightPosition({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+    setSpotlightVisible(true);
+  };
+
+  const spotlightStyle = spotlightPosition
+    ? ({
+        "--spotlight-x": `${spotlightPosition.x}px`,
+        "--spotlight-y": `${spotlightPosition.y}px`,
+        backgroundImage: "url('/hero-field.jpg')",
+        maskImage:
+          "radial-gradient(circle 180px at var(--spotlight-x) var(--spotlight-y), black 0 125px, transparent 180px)",
+        WebkitMaskImage:
+          "radial-gradient(circle 180px at var(--spotlight-x) var(--spotlight-y), black 0 125px, transparent 180px)",
+      } as CSSProperties)
+    : undefined;
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#fbfcf8] text-slate-900">
@@ -187,9 +235,22 @@ export function LandingPage() {
       </header>
 
       <main>
-        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#eef5e8] via-[#f7f8ed] to-[#f8ead4]">
+        <section
+          onPointerMove={moveHeroSpotlight}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setSpotlightVisible(false);
+          }}
+          className="relative isolate overflow-hidden bg-gradient-to-br from-[#eef5e8] via-[#f7f8ed] to-[#f8ead4]"
+        >
           <div className="pointer-events-none absolute -right-28 top-0 -z-10 h-80 w-80 rounded-full bg-lime-300/25 blur-3xl" />
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:px-8 lg:py-24">
+          {spotlightEnabled && spotlightPosition ? (
+            <div
+              aria-hidden="true"
+              style={spotlightStyle}
+              className={`pointer-events-none absolute inset-0 z-0 bg-cover bg-center transition-opacity duration-200 motion-reduce:hidden ${spotlightVisible ? "opacity-[0.45]" : "opacity-0"}`}
+            />
+          ) : null}
+          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:px-8 lg:py-24">
             <div className="lg:col-span-7">
               <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/75 px-3.5 py-1.5 text-xs font-bold text-brand-900">
                 <Sprout className="h-4 w-4" /> {content.heroEyebrow}
@@ -237,8 +298,6 @@ export function LandingPage() {
             </div>
           </div>
         </section>
-
-        <CropFieldReveal language={language} />
 
         <section id="how-it-works" className="scroll-mt-24 border-b border-stone-200 bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

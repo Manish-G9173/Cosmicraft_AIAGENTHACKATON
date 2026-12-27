@@ -1,3 +1,9 @@
 {
+  "headers": [
+    {
+      "source": "/hero-field.jpg",
+      "headers": [{ "key": "Content-Type", "value": "image/avif" }]
+    }
+  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
