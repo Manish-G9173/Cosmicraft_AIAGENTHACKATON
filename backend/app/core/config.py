@@ -54,8 +54,8 @@ class Settings(BaseSettings):
     agent_max_steps: int = Field(default=12, ge=1, le=50)
     agent_max_retries: int = Field(default=2, ge=0, le=5)
 
-    # Synthetic public demo account is opt-in only
-    allow_demo_login: bool = False
+    # Public synthetic demo is enabled by default; set ALLOW_DEMO_LOGIN=false to disable it.
+    allow_demo_login: bool = True
 
     # Scheduled follow-up drafts
     cron_secret: SecretStr | None = None

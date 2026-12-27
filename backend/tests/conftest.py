@@ -29,6 +29,7 @@ def test_settings(tmp_path: Path) -> Settings:
         supabase_anon_key=None,
         supabase_service_role_key=None,
         weather_provider="none",
+        allow_demo_login=False,
     )
 
 

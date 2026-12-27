@@ -11,8 +11,10 @@ import {
   Sprout,
   UploadCloud,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
+import { claimApi } from "@/services/claimApi";
 
 const copy = {
   en: {
@@ -24,6 +26,10 @@ const copy = {
     heroTitle: "A crop loss is hard enough. Get a clear next step.",
     heroDescription: "ClaimSaathi helps you organize documents, spot mismatches, check policy deadlines, and prepare a claim packet in Hindi or English. It never files a claim for you.",
     createAccount: "Create Free Account",
+    demoWorkspace: "Launch Demo Farmer Workspace",
+    demoDescription: "Explore clearly labeled synthetic claims with area and cause mismatches, policy and loss documents, a 7-day rainfall chart when available, the 24-field portal sheet, and rejection review.",
+    demoLoading: "Opening demo workspace…",
+    demoUnavailable: "The demo workspace is unavailable right now. Please create an account or sign in.",
     existingAccount: "Already have an account?",
     scrollHint: "See how it works",
     answersTitle: "Three clear answers for every claim",
@@ -75,6 +81,10 @@ const copy = {
     heroTitle: "फसल का नुकसान काफी कठिन है। अगला कदम साफ़ जानें।",
     heroDescription: "ClaimSaathi दस्तावेज़ व्यवस्थित करने, उनमें अंतर पहचानने, पॉलिसी की समय-सीमा देखने और हिंदी या अंग्रेज़ी में दावा तैयार करने में मदद करता है। यह आपकी ओर से दावा जमा नहीं करता।",
     createAccount: "मुफ़्त खाता बनाएँ",
+    demoWorkspace: "डेमो किसान कार्यक्षेत्र खोलें",
+    demoDescription: "स्पष्ट रूप से सिंथेटिक चिह्नित दावों में क्षेत्रफल और नुकसान के कारण के अंतर, पॉलिसी व नुकसान दस्तावेज़, उपलब्ध होने पर 7-दिन का वर्षा चार्ट, 24-फ़ील्ड पोर्टल शीट और अस्वीकृति समीक्षा देखें।",
+    demoLoading: "डेमो कार्यक्षेत्र खुल रहा है…",
+    demoUnavailable: "डेमो कार्यक्षेत्र अभी उपलब्ध नहीं है। खाता बनाएँ या साइन इन करें।",
     existingAccount: "पहले से खाता है?",
     scrollHint: "जानें यह कैसे काम करता है",
     answersTitle: "हर दावे के लिए तीन साफ़ जवाब",
@@ -120,11 +130,28 @@ const copy = {
 } as const;
 
 export function LandingPage() {
-  const { user, language, setLanguage } = useAuth();
+  const { user, language, setLanguage, setSession } = useAuth();
+  const navigate = useNavigate();
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState("");
   const content = copy[language];
 
   const setPageLanguage = (nextLanguage: "en" | "hi") => {
     setLanguage(nextLanguage);
+  };
+
+  const launchDemo = async () => {
+    setDemoLoading(true);
+    setDemoError("");
+    try {
+      const session = await claimApi.demoLogin();
+      setSession(session.access_token, session.user);
+      navigate("/app");
+    } catch {
+      setDemoError(content.demoUnavailable);
+    } finally {
+      setDemoLoading(false);
+    }
   };
 
   return (
@@ -169,11 +196,24 @@ export function LandingPage() {
               <h1 className="mt-5 max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-brand-950 sm:text-5xl lg:text-6xl">{content.heroTitle}</h1>
               <p className="mt-5 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">{content.heroDescription}</p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
+                {!user ? (
+                  <button
+                    type="button"
+                    onClick={() => void launchDemo()}
+                    disabled={demoLoading}
+                    className="inline-flex items-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/10 transition hover:bg-brand-900 disabled:cursor-wait disabled:opacity-70"
+                  >
+                    {demoLoading ? content.demoLoading : content.demoWorkspace}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                ) : null}
                 <Link to={user ? "/app" : "/auth?mode=register"} className="inline-flex items-center gap-2 rounded-xl bg-[#fa7657] px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-orange-900/10 transition hover:bg-[#e96c50]">
                   {user ? content.dashboard : content.createAccount}<ArrowRight className="h-4 w-4" />
                 </Link>
                 {!user ? <p className="text-sm font-medium text-slate-700">{content.existingAccount} <Link to="/auth" className="font-extrabold text-brand-800 underline decoration-brand-300 underline-offset-4 hover:text-brand-950">{content.signIn}</Link></p> : null}
               </div>
+              {!user ? <p className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-600">{content.demoDescription}</p> : null}
+              {demoError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{demoError}</p> : null}
               <a href="#how-it-works" className="mt-8 inline-flex items-center gap-2 text-xs font-bold text-brand-900 hover:underline">
                 {content.scrollHint}<ArrowDown className="h-4 w-4" />
               </a>
@@ -210,7 +250,7 @@ export function LandingPage() {
                 return (
                   <article key={title} className="relative rounded-2xl border border-stone-200 bg-[#fbfcf8] p-5 shadow-sm">
                     <div className="flex items-center justify-between">
-                      <span className="text-3xl font-black tracking-tight text-emerald-100">0{index + 1}</span>
+                      <span className="text-3xl font-black tracking-tight text-emerald-900">0{index + 1}</span>
                       <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-brand-800"><StepIcon className="h-5 w-5" /></span>
                     </div>
                     <h3 className="mt-5 text-base font-extrabold text-slate-900">{title}</h3>

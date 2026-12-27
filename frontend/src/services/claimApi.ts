@@ -32,6 +32,10 @@ export const claimApi = {
     const res = await apiClient.post<{ access_token: string; user: AuthUser }>("/auth/login", data);
     return res.data;
   },
+  async demoLogin() {
+    const res = await apiClient.post<{ access_token: string; user: AuthUser }>("/auth/demo-login");
+    return res.data;
+  },
   async me() {
     const res = await apiClient.get<AuthUser>("/auth/me");
     return res.data;
