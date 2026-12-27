@@ -180,6 +180,7 @@ export interface ClaimDetailResponse {
   farm: Farm | null;
   policy: Policy | null;
   documents: ClaimDocument[];
+  reconciliation: ReconciliationReport;
   evidence_items: EvidenceItem[];
   tasks: ClaimTask[];
   reminders: Reminder[];
@@ -290,6 +291,41 @@ export interface WeatherResult {
   location?: string;
   date?: string;
   summary: string;
+  disclaimer: string;
+  series: Array<{
+    date: string;
+    precipitation_mm: number | null;
+    max_wind_kmh: number | null;
+    max_temp_c: number | null;
+    is_incident_date: boolean;
+  }>;
+}
+
+export type ReconciliationStatus = "MATCH" | "MISMATCH" | "WARNING" | "MISSING";
+
+export interface ReconciliationReport {
+  documents_scanned: number;
+  structured_docs_parsed: number;
+  match_count: number;
+  mismatch_count: number;
+  warning_count: number;
+  rows: Array<{
+    field: string;
+    label: string;
+    status: ReconciliationStatus;
+    claim_value: string | null;
+    sources: Array<{ source: string; doc_type: string | null; value: string }>;
+    note: string;
+  }>;
+  warnings: Array<{ severity: string; field: string; message: string }>;
+  portal_autofill_fields: Array<{ label: string; value: string | number | null }>;
+}
+
+export interface PhotoAnalysisResult {
+  document_id: string;
+  filename: string;
+  model: string;
+  observation: string;
   disclaimer: string;
 }
 

@@ -5,7 +5,7 @@ It NEVER independently proves damage to an individual farmer's field.
 """
 
 from abc import ABC, abstractmethod
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -56,6 +56,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 "corroborates_event": None,
                 "summary": "District and damage date are required for weather corroboration.",
                 "disclaimer": disclaimer,
+                "series": [],
             }
 
         coords = DISTRICT_COORDS.get(district.strip().lower())
@@ -66,6 +67,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 "corroborates_event": None,
                 "summary": f"No built-in coordinates mapped yet for district '{district}'.",
                 "disclaimer": disclaimer,
+                "series": [],
             }
 
         lat, lon = coords
@@ -78,14 +80,29 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 "corroborates_event": None,
                 "summary": f"Invalid damage date format: {target_date}.",
                 "disclaimer": disclaimer,
+                "series": [],
             }
+
+        today = date.today()
+        if event_dt > today:
+            return {
+                "provider": "open_meteo",
+                "status": "EVENT_DATE_IN_FUTURE",
+                "corroborates_event": None,
+                "summary": "The reported event date is in the future; historical weather is unavailable.",
+                "disclaimer": disclaimer,
+                "series": [],
+            }
+
+        start_dt = event_dt - timedelta(days=3)
+        end_dt = min(event_dt + timedelta(days=3), today)
 
         params = {
             "latitude": lat,
             "longitude": lon,
-            "daily": "precipitation_sum,rain_sum,wind_speed_10m_max,temperature_2m_max",
-            "start_date": event_dt.isoformat(),
-            "end_date": event_dt.isoformat(),
+            "daily": "precipitation_sum,wind_speed_10m_max,temperature_2m_max",
+            "start_date": start_dt.isoformat(),
+            "end_date": end_dt.isoformat(),
             "timezone": "Asia/Kolkata",
         }
         try:
@@ -98,26 +115,44 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                         "corroborates_event": None,
                         "summary": f"Open-Meteo returned HTTP {resp.status_code}; live corroboration unavailable.",
                         "disclaimer": disclaimer,
+                        "series": [],
                     }
                 daily = resp.json().get("daily", {})
-                precip = (daily.get("precipitation_sum") or [None])[0]
-                wind = (daily.get("wind_speed_10m_max") or [None])[0]
-                temp_max = (daily.get("temperature_2m_max") or [None])[0]
+                series = []
+                dates = daily.get("time") or []
+                precipitation = daily.get("precipitation_sum") or []
+                winds = daily.get("wind_speed_10m_max") or []
+                temperatures = daily.get("temperature_2m_max") or []
+                for index, day in enumerate(dates):
+                    series.append({
+                        "date": day,
+                        "precipitation_mm": precipitation[index] if index < len(precipitation) else None,
+                        "max_wind_kmh": winds[index] if index < len(winds) else None,
+                        "max_temp_c": temperatures[index] if index < len(temperatures) else None,
+                        "is_incident_date": day == event_dt.isoformat(),
+                    })
+                incident = next((item for item in series if item["is_incident_date"]), None)
+                precip = incident["precipitation_mm"] if incident else None
+                wind = incident["max_wind_kmh"] if incident else None
+                temp_max = incident["max_temp_c"] if incident else None
                 significant_rain = isinstance(precip, (int, float)) and precip >= 15.0
                 return {
                     "provider": "open_meteo",
-                    "status": "CORROBORATED" if significant_rain else "RECORD_RETRIEVED",
-                    "corroborates_event": significant_rain,
+                    "status": "CORROBORATED" if significant_rain else "RECORD_RETRIEVED" if series else "NO_DATA",
+                    "corroborates_event": significant_rain if isinstance(precip, (int, float)) else None,
                     "location": f"{district}, {state or 'India'}",
                     "date": event_dt.isoformat(),
                     "precipitation_mm": precip,
                     "max_wind_kmh": wind,
                     "max_temp_c": temp_max,
                     "summary": (
-                        f"Open-Meteo historical data for {district} on {event_dt.isoformat()}: "
-                        f"precipitation={precip} mm, max wind={wind} km/h."
+                        f"Retrieved {len(series)} daily historical weather record(s) for {district} "
+                        f"from {start_dt.isoformat()} through {end_dt.isoformat()}. "
+                        + (f"Incident-date precipitation={precip} mm, max wind={wind} km/h."
+                           if incident else "No incident-date observation was returned.")
                     ),
                     "disclaimer": disclaimer,
+                    "series": series,
                 }
         except Exception as exc:
             return {
@@ -126,6 +161,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 "corroborates_event": None,
                 "summary": f"Could not reach Open-Meteo archive API ({type(exc).__name__}). No weather data fabricated.",
                 "disclaimer": disclaimer,
+                "series": [],
             }
 
 
@@ -145,4 +181,5 @@ class _DisabledWeatherProvider(WeatherProvider):
             "corroborates_event": None,
             "summary": "Weather provider is disabled in configuration.",
             "disclaimer": "Weather data cannot independently prove field-level damage.",
+            "series": [],
         }

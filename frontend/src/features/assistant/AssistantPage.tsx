@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Mic, MicOff, Send, Sparkles, Volume2 } from "lucide-react";
+import { Bot, Mic, MicOff, Send, Sparkles, Square, Volume2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
@@ -26,6 +26,45 @@ const QUICK_PROMPTS_EN = [
   "What documents am I missing right now?",
   "How do I submit my loss intimation on the official portal?",
 ];
+
+const CROP_NAMES_HI: Record<string, string> = {
+  wheat: "गेहूँ",
+  rice: "धान",
+  paddy: "धान",
+  maize: "मक्का",
+  corn: "मक्का",
+  mustard: "सरसों",
+  cotton: "कपास",
+  sugarcane: "गन्ना",
+  soybean: "सोयाबीन",
+  potato: "आलू",
+  onion: "प्याज़",
+  groundnut: "मूँगफली",
+  millet: "बाजरा",
+  bajra: "बाजरा",
+};
+
+const PLAN_TITLES_HI: Record<string, string> = {
+  get_claim_details: "दावा, खेत और पॉलिसी का विवरण देखें",
+  analyze_policy: "पॉलिसी की शर्तें, अपवाद और समय-सीमा देखें",
+  extract_evidence: "दस्तावेज़ों से तथ्य निकालें",
+  compare_claim_facts: "किसान, दावा, खेत और पॉलिसी के तथ्यों की तुलना करें",
+  detect_missing_evidence: "दावे के लिए आवश्यक दस्तावेज़ों की कमी जाँचें",
+  detect_contradictions: "दावे के विवरण में विसंगतियाँ जाँचें",
+  verify_claim_requirements: "पात्रता और दस्तावेज़ तैयारी जाँचें",
+  calculate_deadline: "पॉलिसी के अनुसार सूचना की समय-सीमा निकालें",
+  generate_claim_draft: "दावे का मसौदा तैयार करें",
+};
+
+const AGENTS_HI: Record<string, string> = {
+  orchestrator: "समन्वयक",
+  policy: "पॉलिसी",
+  evidence: "दस्तावेज़",
+  eligibility: "पात्रता",
+  claim: "दावा",
+  monitoring: "निगरानी",
+  rejection: "अस्वीकृति",
+};
 
 export function AssistantPage() {
   const { language } = useAuth();
@@ -58,7 +97,7 @@ export function AssistantPage() {
             language === "hi"
               ? "नमस्ते! मैं ClaimSaathi AI सहायक हूँ। आप बोलकर या लिखकर अपनी फसल के नुकसान, पॉलिसी, समय-सीमा, या दस्तावेज़ों के बारे में पूछ सकते हैं।"
               : "Hello! I am ClaimSaathi AI Assistant. Speak or type in Hindi or English — I will guide what to do, what is missing, and trigger the multi-agent workflow.",
-          meta: "Gemini Tool Planner Ready",
+          meta: language === "hi" ? "Gemini टूल प्लानर तैयार है" : "Gemini Tool Planner Ready",
         },
       ]);
     }
@@ -87,7 +126,9 @@ export function AssistantPage() {
           role: "assistant",
           text: res.reply,
           meta: res.workflow_triggered
-            ? `Orchestrator (${res.workflow?.steps_executed ?? 0} tool steps)`
+            ? language === "hi"
+              ? `समन्वयक (${res.workflow?.steps_executed ?? 0} टूल चरण)`
+              : `Orchestrator (${res.workflow?.steps_executed ?? 0} tool steps)`
             : res.provider,
           claimId: res.workflow_triggered ? targetClaim : null,
           workflow: res.workflow_triggered ? res.workflow : null,
@@ -95,17 +136,29 @@ export function AssistantPage() {
       ]);
     } catch (err: unknown) {
       const axiosErr = err as { code?: string; response?: { status?: number; data?: { detail?: string } } };
-      let errorText = "Could not reach ClaimSaathi backend right now. Ensure FastAPI is running on port 8000.";
+      let errorText = language === "hi"
+        ? "ClaimSaathi बैकएंड से संपर्क नहीं हो सका। जाँचें कि FastAPI पोर्ट 8000 पर चल रहा है।"
+        : "Could not reach ClaimSaathi backend right now. Ensure FastAPI is running on port 8000.";
       if (axiosErr?.code === "ECONNABORTED") {
-        errorText = "Gemini AI took too long to respond (timeout). Please try again — your claim data is saved.";
+        errorText = language === "hi"
+          ? "Gemini AI के जवाब में अधिक समय लगा। फिर से कोशिश करें — आपके दावे का डेटा सुरक्षित है।"
+          : "Gemini AI took too long to respond (timeout). Please try again — your claim data is saved.";
       } else if (axiosErr?.response?.status === 401) {
-        errorText = "Your session expired. Please sign in again.";
+        errorText = language === "hi" ? "आपका सत्र समाप्त हो गया है। फिर से साइन इन करें।" : "Your session expired. Please sign in again.";
       } else if (axiosErr?.response?.data?.detail) {
-        errorText = `Backend error (${axiosErr.response.status}): ${axiosErr.response.data.detail}`;
+        errorText = language === "hi"
+          ? `बैकएंड त्रुटि (${axiosErr.response.status}): ${axiosErr.response.data.detail}`
+          : `Backend error (${axiosErr.response.status}): ${axiosErr.response.data.detail}`;
       }
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", text: errorText, meta: axiosErr?.response?.status ? `HTTP ${axiosErr.response.status}` : "error" },
+        {
+          role: "assistant",
+          text: errorText,
+          meta: axiosErr?.response?.status
+            ? `HTTP ${axiosErr.response.status}`
+            : language === "hi" ? "त्रुटि" : "error",
+        },
       ]);
     } finally {
       setSending(false);
@@ -131,20 +184,36 @@ export function AssistantPage() {
               {language === "hi" ? "ClaimSaathi AI सहायक" : "ClaimSaathi AI Assistant"}
             </h1>
             <p className="text-xs text-emerald-100/85">
-              Persistent history · Gemini-Planned Tool Workflow · Voice Ready
+              {language === "hi"
+                ? "सुरक्षित चैट हिस्ट्री · Gemini + 7-एजेंट AI · आवाज़ सुविधा"
+                : "Persistent history · Gemini-Planned Tool Workflow · Voice Ready"}
             </p>
           </div>
         </div>
+
+        {voice.speakingId ? (
+          <button
+            type="button"
+            onClick={voice.stopSpeaking}
+            aria-label={language === "hi" ? "आवाज़ रोकें" : "Stop Audio"}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white shadow-md transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300"
+          >
+            <Square className="h-4 w-4 fill-current" />
+            <span>{language === "hi" ? "आवाज़ रोकें" : "Stop Audio"}</span>
+          </button>
+        ) : null}
 
         <select
           value={selectedClaimId}
           onChange={(e) => setSelectedClaimId(e.target.value)}
           className="rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white focus:outline-none"
         >
-          <option value="" className="text-slate-900">Auto-link latest claim</option>
+          <option value="" className="text-slate-900">
+            {language === "hi" ? "नवीनतम दावा अपने आप जोड़ें" : "Auto-link latest claim"}
+          </option>
           {claims.map((c) => (
             <option key={c.id} value={c.id} className="text-slate-900">
-              {c.claim_reference} — {c.crop_name}
+              {c.claim_reference} — {language === "hi" ? CROP_NAMES_HI[c.crop_name.toLowerCase()] || c.crop_name : c.crop_name}
             </option>
           ))}
         </select>
@@ -178,13 +247,20 @@ export function AssistantPage() {
               {m.workflow ? (
                 <div className="mt-3 rounded-xl border border-brand-200 bg-white p-3 text-xs">
                   <span className="rounded-md bg-brand-700 px-2 py-1 text-[10px] font-bold uppercase text-white">
-                    {m.workflow.plan_source === "gemini" ? "Planned by Gemini" : "Backup plan"}
+                    {m.workflow.plan_source === "gemini"
+                      ? language === "hi" ? "Gemini द्वारा बनाई योजना" : "Planned by Gemini"
+                      : language === "hi" ? "वैकल्पिक योजना" : "Backup plan"}
                   </span>
                   <ol className="mt-3 space-y-2">
                     {m.workflow.plan.map((step, stepIndex) => (
                       <li key={`${step.tool}-${stepIndex}`} className="rounded-lg bg-stone-50 p-2.5">
-                        <div className="font-semibold text-slate-900">{stepIndex + 1}. {step.title}</div>
-                        <div className="mt-1 text-slate-600">{step.agent} agent · <code>{step.tool}()</code></div>
+                        <div className="font-semibold text-slate-900">
+                          {stepIndex + 1}. {language === "hi" ? PLAN_TITLES_HI[step.tool] || step.title : step.title}
+                        </div>
+                        <div className="mt-1 text-slate-600">
+                          {language === "hi" ? `${AGENTS_HI[step.agent] || step.agent} एजेंट · ` : `${step.agent} agent · `}
+                          <code>{step.tool}()</code>
+                        </div>
                         <p className="mt-1 text-slate-700">{step.reason}</p>
                       </li>
                     ))}
@@ -194,16 +270,32 @@ export function AssistantPage() {
               {m.role === "assistant" ? (
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                   {m.meta ? <span className="font-semibold text-brand-800">{m.meta}</span> : null}
-                  <button
-                    type="button"
-                    onClick={() => voice.speak(m.text)}
-                    className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-brand-800"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" /> Read aloud
-                  </button>
+                  {voice.isTtsSupported ? (
+                    voice.speakingId === `msg-${idx}` ? (
+                      <button
+                        type="button"
+                        onClick={voice.stopSpeaking}
+                        aria-label={language === "hi" ? "रोकें" : "Stop"}
+                        className="inline-flex items-center gap-1 font-bold text-red-700 hover:text-red-800"
+                      >
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                        {language === "hi" ? "रोकें" : "Stop"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => voice.speak(m.text, `msg-${idx}`)}
+                        aria-label={language === "hi" ? "बोलकर सुनें" : "Read aloud"}
+                        className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-brand-800"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        {language === "hi" ? "बोलकर सुनें" : "Read aloud"}
+                      </button>
+                    )
+                  ) : null}
                   {m.claimId ? (
                     <Link to={`/app/claims/${m.claimId}`} className="font-bold text-brand-700 hover:underline">
-                      View Agent Timeline →
+                      {language === "hi" ? "एजेंट टाइमलाइन देखें →" : "View Agent Timeline →"}
                     </Link>
                   ) : null}
                 </div>
@@ -213,7 +305,7 @@ export function AssistantPage() {
         ))}
         {sending ? (
           <p className="text-xs font-semibold text-brand-700">
-            Running ClaimSaathi AI agents & Gemini…
+            {language === "hi" ? "ClaimSaathi AI एजेंट्स और Gemini जवाब तैयार कर रहे हैं…" : "Running ClaimSaathi AI agents & Gemini…"}
           </p>
         ) : null}
       </div>
@@ -222,15 +314,29 @@ export function AssistantPage() {
         {voice.isSupported ? (
           <button
             type="button"
-            aria-label="Tap to speak"
-            onClick={voice.startListening}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition ${
+            aria-label={
+              voice.listening
+                ? language === "hi" ? "सुनना बंद करें" : "Stop listening"
+                : language === "hi" ? "बोलकर लिखें" : "Tap to speak"
+            }
+            title={
+              voice.listening
+                ? language === "hi" ? "सुनना बंद करें" : "Stop listening"
+                : language === "hi" ? "बोलकर लिखें" : "Tap to speak"
+            }
+            onClick={() => voice.listening ? voice.stopListening() : voice.startListening()}
+            className={`flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 transition ${
               voice.listening
                 ? "animate-pulse border-red-400 bg-red-600 text-white"
                 : "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
             }`}
           >
             {voice.listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            <span className="hidden sm:inline">
+              {voice.listening
+                ? language === "hi" ? "सुनना बंद करें" : "Stop listening"
+                : language === "hi" ? "बोलकर लिखें" : "Tap to speak"}
+            </span>
           </button>
         ) : null}
         <input
@@ -249,7 +355,7 @@ export function AssistantPage() {
           className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"
         >
           <Send className="h-4 w-4" />
-          <span className="hidden sm:inline">Send</span>
+          <span className="hidden sm:inline">{language === "hi" ? "भेजें" : "Send"}</span>
         </button>
       </form>
     </div>

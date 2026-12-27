@@ -16,6 +16,7 @@ from app.intelligence.engine import (
     detect_evidence_gaps,
     evaluate_eligibility,
 )
+from app.intelligence.reconciliation import build_reconciliation_report
 from app.intelligence.schemes import generate_intimation_letter, identify_scheme_guide, infer_loss_category
 from app.services.lifecycle import InvalidTransitionError, log_audit_event, transition_claim_status
 from app.services.pdf_report import build_claim_readiness_pdf
@@ -428,9 +429,11 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
             (claim_id,),
         ).fetchall()]
         crosscheck_docs = [dict(r) for r in conn.execute(
-            "SELECT id, original_filename, extracted_text FROM documents WHERE claim_id = ? ORDER BY created_at DESC",
+            "SELECT id, original_filename, document_type, extracted_text, pages_json, storage_path FROM documents WHERE claim_id = ? ORDER BY created_at DESC",
             (claim_id,),
         ).fetchall()]
+        for document in crosscheck_docs:
+            document["file_path"] = str(settings.upload_path / document.pop("storage_path"))
         evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items WHERE claim_id = ? ORDER BY extracted_at DESC", (claim_id,)).fetchall()]
         tasks = [dict(r) for r in conn.execute("SELECT * FROM claim_tasks WHERE claim_id = ? ORDER BY created_at DESC", (claim_id,)).fetchall()]
         reminders = [dict(r) for r in conn.execute("SELECT * FROM reminders WHERE claim_id = ? ORDER BY remind_at ASC", (claim_id,)).fetchall()]
@@ -449,6 +452,9 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
         deadline = calculate_policy_deadline(claim, policy)
         eligibility = evaluate_eligibility(claim, policy, gaps, contras, deadline)
         readiness = compute_readiness_score(gaps, contras, evidence)
+        reconciliation = build_reconciliation_report(
+            claim, user.get("profile") or {}, farm, policy, crosscheck_docs
+        )
         guide = identify_scheme_guide(policy, claim)
         intimation_letter = generate_intimation_letter(user.get("profile") or {}, farm, policy, claim, guide)
         timeline = _build_timeline(claim, docs, audit, runs, reminders)
@@ -459,6 +465,7 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
         "farm": farm,
         "policy": policy,
         "documents": docs,
+        "reconciliation": reconciliation,
         "evidence_items": evidence,
         "tasks": tasks,
         "reminders": reminders,
@@ -490,6 +497,7 @@ def download_claim_report_pdf(claim_id: str, user: CurrentUser, settings: Settin
         guide=detail["scheme_guide"],
         timeline=detail["timeline"],
         intimation_letter=detail["intimation_letter"],
+        reconciliation=detail["reconciliation"],
     )
     filename = f"ClaimSaathi_Report_{detail['claim']['claim_reference']}.pdf"
     return Response(

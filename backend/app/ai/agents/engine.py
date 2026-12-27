@@ -34,16 +34,21 @@ def _detect_language(objective: str) -> str:
     return "hi" if is_hindi else "en"
 
 
-def _understand_backup_request(objective: str) -> dict[str, Any]:
+def _understand_intent(objective: str) -> dict[str, Any]:
     text = objective.lower()
-    if any(word in text for word in ("deadline", "remind", "track", "status", "samay", "tarikh")):
-        intent = "MONITORING"
-    elif any(word in text for word in ("policy", "clause", "cover", "exclusion")):
-        intent = "POLICY_ANALYSIS"
-    elif any(word in text for word in (
+    if any(word in text for word in (
         "appeal", "grievance", "challenge", "reconsider", "rejection reason", "review rejection", "repudiat"
     )):
         intent = "REJECTION_APPEAL"
+    elif any(word in text for word in (
+        "prepare", "draft", "evidence", "verify", "analyze my policy", "claim draft",
+        "दावा", "ड्राफ्ट", "दस्तावेज़", "जांच", "तैयार",
+    )):
+        intent = "PREPARE_CLAIM"
+    elif any(word in text for word in ("deadline", "remind", "track", "status", "samay", "tarikh")):
+        intent = "MONITORING"
+    elif any(word in text for word in ("policy", "clause", "cover", "exclusion")):
+        intent = "POLICY_ANALYSIS"
     else:
         intent = "PREPARE_CLAIM"
     return {"intent": intent, "language": _detect_language(objective), "objective": objective}
@@ -220,7 +225,7 @@ def run_orchestrator_workflow(
             "Gemini planner failed; using fixed backup plan: %s",
             _redact_gemini_error(exc, settings),
         )
-        understanding = _understand_backup_request(objective)
+        understanding = _understand_intent(objective)
         plan = _build_dynamic_plan(
             understanding["intent"], claim, docs, max_steps
         )

@@ -31,4 +31,17 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const modulePath = id.replaceAll("\\", "/");
+          if (/\/node_modules\/(react|react-dom|scheduler)(\/|$)/.test(modulePath)) {
+            return "react-vendor";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

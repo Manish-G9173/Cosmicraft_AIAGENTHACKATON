@@ -1,6 +1,7 @@
 """Google Gemini provider using the official google-genai Interactions API."""
 
 import logging
+import base64
 
 from app.ai.providers.base import (
     AIProvider,
@@ -83,3 +84,46 @@ class GeminiProvider(AIProvider):
                 ) from exc
             logger.warning("Gemini interaction failed: %s", type(exc).__name__)
             raise AIProviderError(f"Gemini request failed: {msg[:240]}") from exc
+
+    def analyze_image(self, image_bytes: bytes, mime_type: str, prompt: str) -> AIResponse:
+        """Analyze an uploaded image through Gemini's multimodal Interactions API."""
+        if not self.is_configured():
+            raise AIUnavailableError("Gemini provider is not configured for photo analysis.")
+        if mime_type not in {"image/jpeg", "image/png"}:
+            raise AIUnavailableError("Photo analysis supports JPEG and PNG images only.")
+        try:
+            from google import genai
+        except ImportError as exc:
+            raise AIUnavailableError("The 'google-genai' SDK is not installed.") from exc
+
+        try:
+            client = genai.Client(
+                api_key=self._api_key,
+                http_options={"timeout": 45_000},
+            )
+            interaction = client.interactions.create(
+                model=self._model,
+                input=[
+                    {
+                        "type": "image",
+                        "data": base64.b64encode(image_bytes).decode("ascii"),
+                        "mime_type": mime_type,
+                    },
+                    {"type": "text", "text": prompt},
+                ],
+            )
+            return AIResponse(
+                text=(getattr(interaction, "output_text", None) or "").strip(),
+                provider=self.name,
+                model=self._model,
+                interaction_id=getattr(interaction, "id", None),
+            )
+        except Exception as exc:
+            message = str(exc)
+            lowered = message.casefold()
+            if "429" in lowered or "quota" in lowered or "resource_exhausted" in lowered:
+                raise AIQuotaExhaustedError("Gemini photo analysis quota was reached.") from exc
+            if "401" in lowered or "403" in lowered or "api key" in lowered or "unauthenticated" in lowered:
+                raise AIUnavailableError("Gemini photo analysis authentication failed.") from exc
+            logger.warning("Gemini image interaction failed: %s", type(exc).__name__)
+            raise AIProviderError(f"Gemini photo analysis failed: {message[:240]}") from exc

@@ -18,6 +18,47 @@ import { ClaimStatusBadge, PriorityBadge } from "@/components/Badges";
 import { ReadinessRing, ThreeQuestionsBanner } from "@/components/VisualWidgets";
 import { claimApi } from "@/services/claimApi";
 
+const CROP_NAMES_HI: Record<string, string> = {
+  wheat: "गेहूँ",
+  rice: "धान",
+  paddy: "धान",
+  maize: "मक्का",
+  corn: "मक्का",
+  mustard: "सरसों",
+  cotton: "कपास",
+  sugarcane: "गन्ना",
+  soybean: "सोयाबीन",
+  potato: "आलू",
+  onion: "प्याज़",
+  groundnut: "मूँगफली",
+  millet: "बाजरा",
+  bajra: "बाजरा",
+};
+
+const DAMAGE_CAUSES_HI: Record<string, string> = {
+  "heavy rainfall / waterlogging": "भारी बारिश / जलभराव",
+  "heavy rainfall": "भारी बारिश",
+  "waterlogging": "जलभराव",
+  hailstorm: "ओलावृष्टि",
+  hail: "ओले",
+  drought: "सूखा",
+  pest: "कीट प्रकोप",
+};
+
+const AGENT_NAMES_HI: Record<string, string> = {
+  orchestrator: "समन्वयक",
+  policy: "पॉलिसी",
+  evidence: "दस्तावेज़",
+  eligibility: "पात्रता",
+  claim: "दावा",
+  monitoring: "निगरानी",
+  rejection: "अस्वीकृति",
+};
+
+function localizeKnownValue(value: string, language: "en" | "hi", translations: Record<string, string>) {
+  return language === "hi" ? translations[value.trim().toLowerCase()] || value : value;
+}
+
 export function DashboardPage() {
   const { user, language } = useAuth();
   const qc = useQueryClient();
@@ -31,19 +72,30 @@ export function DashboardPage() {
     await qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
-  if (isLoading) return <p className="text-sm text-slate-600">Loading your farmer dashboard…</p>;
+  if (isLoading) {
+    return (
+      <p className="text-sm text-slate-600">
+        {language === "hi" ? "किसान डैशबोर्ड लोड हो रहा है…" : "Loading your farmer dashboard…"}
+      </p>
+    );
+  }
   if (isError || !data) {
     return (
       <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
-        Unable to load dashboard data. Verify backend is running locally.
+        {language === "hi"
+          ? "डैशबोर्ड का डेटा लोड नहीं हो सका। जाँचें कि बैकएंड चल रहा है।"
+          : "Unable to load dashboard data. Verify backend is running locally."}
       </div>
     );
   }
 
   const primaryClaim = data.recent_claims[0];
+  const primaryCropName = primaryClaim
+    ? localizeKnownValue(primaryClaim.crop_name, language, CROP_NAMES_HI)
+    : "";
   const whatToDo = primaryClaim
     ? language === "hi"
-      ? `अपने ${primaryClaim.crop_name} दावे (${primaryClaim.claim_reference}) के दस्तावेज़ पूरे करें और पॉलिसी समय-सीमा जांचें।`
+      ? `अपने ${primaryCropName} दावे (${primaryClaim.claim_reference}) के दस्तावेज़ पूरे करें और पॉलिसी समय-सीमा जांचें।`
       : `Complete evidence for your ${primaryClaim.crop_name} claim (${primaryClaim.claim_reference}) and check its policy deadline.`
     : language === "hi"
       ? "अपनी फसल के नुकसान की जानकारी दर्ज करके पहला बीमा दावा शुरू करें।"
@@ -172,7 +224,11 @@ export function DashboardPage() {
           <div className="divide-y divide-stone-100">
             {data.recent_claims.length === 0 ? (
               <div className="p-10 text-center text-sm text-slate-500">
-                No claims yet. Tap <strong>Report Loss</strong> to get started.
+                {language === "hi" ? (
+                  <>अभी कोई दावा दर्ज नहीं है। शुरू करने के लिए <strong>नया दावा</strong> बटन दबाएं।</>
+                ) : (
+                  <>No claims yet. Tap <strong>Report Loss</strong> to get started.</>
+                )}
               </div>
             ) : (
               data.recent_claims.map((claim) => (
@@ -191,18 +247,20 @@ export function DashboardPage() {
                         <span className="text-base font-extrabold text-slate-900">
                           {claim.claim_reference}
                         </span>
-                        <ClaimStatusBadge status={claim.status} />
+                        <ClaimStatusBadge status={claim.status} language={language} />
                         {claim.is_demo_data ? (
                           <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                            DEMO
+                            {language === "hi" ? "डेमो" : "DEMO"}
                           </span>
                         ) : null}
                       </div>
                       <p className="mt-1 text-sm font-medium text-slate-700">
-                        {claim.crop_name} · {claim.damage_cause}
+                        {localizeKnownValue(claim.crop_name, language, CROP_NAMES_HI)} · {localizeKnownValue(claim.damage_cause, language, DAMAGE_CAUSES_HI)}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Loss date: {claim.damage_date || "Not set"} · Readiness = completeness only
+                        {language === "hi"
+                          ? `नुकसान की तारीख: ${claim.damage_date || "तय नहीं"} · तैयारी स्कोर केवल दस्तावेज़ों की पूर्णता दर्शाता है`
+                          : `Loss date: ${claim.damage_date || "Not set"} · Readiness = completeness only`}
                       </p>
                     </div>
                   </div>
@@ -210,7 +268,7 @@ export function DashboardPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      title="Download PDF Report"
+                      title={language === "hi" ? "PDF रिपोर्ट डाउनलोड करें" : "Download PDF Report"}
                       onClick={() => void claimApi.downloadReportPdf(claim.id, claim.claim_reference)}
                       className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-stone-100"
                     >
@@ -240,18 +298,20 @@ export function DashboardPage() {
                 <span>{language === "hi" ? "समय-सीमा रिमाइंडर" : "Upcoming Deadlines"}</span>
               </h2>
               <Link to="/app/tasks" className="text-xs font-bold text-brand-700 hover:underline">
-                All
+              {language === "hi" ? "सभी" : "All"}
               </Link>
             </div>
             {data.upcoming_reminders.length === 0 ? (
-              <p className="mt-3 text-xs text-slate-500">No urgent reminders right now.</p>
+              <p className="mt-3 text-xs text-slate-500">
+                {language === "hi" ? "अभी कोई ज़रूरी रिमाइंडर नहीं है।" : "No urgent reminders right now."}
+              </p>
             ) : (
               <ul className="mt-3 space-y-2.5">
                 {data.upcoming_reminders.map((r) => (
                   <li key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
                     <p className="font-bold text-amber-950">{r.title}</p>
                     <p className="mt-0.5 text-amber-900">
-                      Due: <strong>{r.remind_at.slice(0, 10)}</strong> · {r.claim_reference}
+                      {language === "hi" ? "समय-सीमा:" : "Due:"} <strong>{r.remind_at.slice(0, 10)}</strong> · {r.claim_reference}
                     </p>
                   </li>
                 ))}
@@ -265,7 +325,9 @@ export function DashboardPage() {
             </h2>
             {data.open_tasks.length === 0 ? (
               <p className="mt-3 text-xs text-slate-500">
-                Open a claim and run AI agents to auto-build your task list.
+                {language === "hi"
+                  ? "किसी दावे को खोलें और AI एजेंट चलाएं ताकि कार्य सूची अपने आप बन सके।"
+                  : "Open a claim and run AI agents to auto-build your task list."}
               </p>
             ) : (
               <ul className="mt-3 space-y-2.5">
@@ -273,7 +335,11 @@ export function DashboardPage() {
                   <li key={t.id} className="flex items-start gap-2.5 rounded-xl border border-stone-200 p-3">
                     <button
                       type="button"
-                      aria-label={`Mark ${t.title} done`}
+                      aria-label={
+                        language === "hi"
+                          ? t.status === "DONE" ? `${t.title} को अधूरा चिह्नित करें` : `${t.title} को पूरा चिह्नित करें`
+                          : t.status === "DONE" ? `Mark ${t.title} not done` : `Mark ${t.title} done`
+                      }
                       onClick={() => void toggleTask(t.id, t.status)}
                       className="mt-0.5 text-brand-700"
                     >
@@ -286,7 +352,7 @@ export function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-slate-900">{t.title}</p>
                       <div className="mt-1 flex items-center gap-2">
-                        <PriorityBadge priority={t.priority} />
+                        <PriorityBadge priority={t.priority} language={language} />
                         <span className="text-[11px] text-slate-500">{t.claim_reference}</span>
                       </div>
                     </div>
@@ -311,11 +377,13 @@ export function DashboardPage() {
             {data.recent_agent_activity.slice(0, 4).map((run) => (
               <div key={run.id} className="rounded-xl border border-stone-200 bg-[#fafaf6] p-3.5 text-xs">
                 <span className="inline-block rounded-md bg-brand-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                  {run.agent_name} agent
+                  {language === "hi"
+                    ? `${AGENT_NAMES_HI[run.agent_name] || run.agent_name} एजेंट`
+                    : `${run.agent_name} agent`}
                 </span>
                 <p className="mt-2 line-clamp-2 font-medium text-slate-800">{run.input_summary}</p>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Tool: <code className="font-mono">{run.selected_tool}</code>
+                  {language === "hi" ? "टूल:" : "Tool:"} <code className="font-mono">{run.selected_tool}</code>
                 </p>
               </div>
             ))}

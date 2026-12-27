@@ -15,6 +15,7 @@ def build_claim_readiness_pdf(
     guide: dict[str, Any],
     timeline: list[dict[str, Any]],
     intimation_letter: str,
+    reconciliation: dict[str, Any] | None = None,
 ) -> bytes:
     """Render a clean multi-page Claim Readiness Report PDF in memory."""
     import pymupdf
@@ -111,6 +112,35 @@ def build_claim_readiness_pdf(
         draw_wrapped("All baseline checklist documents appear present.", indent=8)
     for c in intelligence["contradictions"]["contradictions"]:
         draw_wrapped(f"[CONTRADICTION - {c['severity']}] {c['message']}", color=(0.65, 0.1, 0.1), indent=8)
+    y += 6
+
+    draw_heading("Cross-Document Verification")
+    if reconciliation:
+        draw_wrapped(
+            "Counts: "
+            f"{reconciliation.get('match_count', 0)} match(es), "
+            f"{reconciliation.get('mismatch_count', 0)} mismatch(es), "
+            f"{reconciliation.get('warning_count', 0)} warning(s).",
+            fontsize=8.6,
+        )
+        status_colors = {
+            "MATCH": (0.06, 0.42, 0.24),
+            "MISMATCH": (0.68, 0.10, 0.10),
+            "WARNING": (0.64, 0.37, 0.02),
+            "MISSING": (0.35, 0.38, 0.42),
+        }
+        for row in reconciliation.get("rows", []):
+            status = str(row.get("status", "MISSING")).upper()
+            values = ", ".join(
+                f"{item.get('source')}: {item.get('value')}"
+                for item in row.get("sources", [])
+            )
+            text = f"[{status}] {row.get('label')}: {row.get('claim_value') or 'Not recorded'}. {row.get('note') or ''}"
+            if values:
+                text += f" Sources: {values}."
+            draw_wrapped(text, fontsize=8.1, color=status_colors.get(status, (0.12, 0.16, 0.22)), indent=6)
+    else:
+        draw_wrapped("Cross-document verification data is unavailable.", fontsize=8.6)
     y += 6
 
     # 5. Uploaded Documents Index

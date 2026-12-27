@@ -18,13 +18,14 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Initialize SQLite schema, private upload dir, and synthetic demo workspace."""
-    settings = get_settings()
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialize SQLite and private uploads, seeding demo data only when enabled."""
+    settings = app.state.settings
     configure_logging(settings.log_level)
     init_db(settings.db_path)
     settings.upload_path.mkdir(parents=True, exist_ok=True)
-    seed_demo_data(settings.db_path, settings.upload_path)
+    if settings.allow_demo_login:
+        seed_demo_data(settings.db_path, settings.upload_path)
     logger.info(
         "Started %s v%s (env=%s, gemini_configured=%s, local_only=True)",
         settings.app_name,
@@ -54,6 +55,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
     )
+    app.state.settings = settings
 
     if settings_override is not None:
         app.dependency_overrides[get_settings] = lambda: settings_override

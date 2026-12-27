@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
-  CloudRain,
   Copy,
   Download,
   ExternalLink,
@@ -16,7 +15,7 @@ import {
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { useState, type ChangeEvent } from "react";
+import { lazy, Suspense, useState, type ChangeEvent } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
 import { ClaimStatusBadge, EvidenceStatusBadge, PriorityBadge } from "@/components/Badges";
@@ -26,17 +25,21 @@ import {
   ReadinessRing,
   ThreeQuestionsBanner,
 } from "@/components/VisualWidgets";
+import { ReconciliationPanel } from "@/components/ReconciliationPanel";
 import { claimApi } from "@/services/claimApi";
-import type { WeatherResult, WorkflowRunResponse } from "@/types/domain";
+import type { PhotoAnalysisResult, WorkflowRunResponse } from "@/types/domain";
 
-type TabId = "overview" | "documents" | "timeline" | "policy" | "agents" | "rejection";
+type TabId = "matrix" | "overview" | "documents" | "timeline" | "policy" | "agents" | "rejection";
+const WeatherChartCard = lazy(() =>
+  import("@/components/WeatherChartCard").then((module) => ({ default: module.WeatherChartCard })),
+);
 
 export function ClaimDetailPage() {
   const { claimId = "" } = useParams();
   const { language } = useAuth();
   const qc = useQueryClient();
 
-  const [tab, setTab] = useState<TabId>("overview");
+  const [tab, setTab] = useState<TabId>("matrix");
   const [objective, setObjective] = useState(
     language === "hi"
       ? "मेरी फसल के नुकसान के लिए दस्तावेज़ जांचें और बीमा दावा ड्राफ्ट तैयार करें।"
@@ -45,7 +48,8 @@ export function ClaimDetailPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [lastWorkflow, setLastWorkflow] = useState<WorkflowRunResponse | null>(null);
-  const [weather, setWeather] = useState<WeatherResult | null>(null);
+  const [photoAnalyses, setPhotoAnalyses] = useState<Record<string, PhotoAnalysisResult>>({});
+  const [analyzingPhotoId, setAnalyzingPhotoId] = useState<string | null>(null);
   const [confirmRef, setConfirmRef] = useState("");
   const [docTypeOverride, setDocTypeOverride] = useState("");
   const [docDesc, setDocDesc] = useState("");
@@ -161,6 +165,21 @@ export function ClaimDetailPage() {
     }
   };
 
+  const handleAnalyzePhoto = async (documentId: string) => {
+    setAnalyzingPhotoId(documentId);
+    setNotice(null);
+    try {
+      const result = await claimApi.analyzePhoto(documentId);
+      setPhotoAnalyses((current) => ({ ...current, [documentId]: result }));
+      await refreshAll();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setNotice({ tone: "err", text: msg || "AI photo inspection failed." });
+    } finally {
+      setAnalyzingPhotoId(null);
+    }
+  };
+
   const handleApprove = async () => {
     setBusy(true);
     setNotice(null);
@@ -228,9 +247,15 @@ export function ClaimDetailPage() {
     return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-800">Claim not found or access denied.</p>;
   }
 
-  const { claim, farm, policy, documents, evidence_items, tasks, intelligence, scheme_guide, timeline, intimation_letter } = data;
+  const { claim, farm, policy, documents, evidence_items, tasks, intelligence, scheme_guide, timeline, intimation_letter, reconciliation } = data;
   const followUpDraft = tasks.find((task) => task.created_by_agent === "cron_followup");
   const visibleTasks = tasks.filter((task) => task.created_by_agent !== "cron_followup");
+  const savedPhotoObservations = evidence_items.reduce<Record<string, string>>((observations, item) => {
+    if (item.fact_key === "ai_photo_observation" && item.document_id && !observations[item.document_id]) {
+      observations[item.document_id] = item.fact_value;
+    }
+    return observations;
+  }, {});
   const deadlineBadgeText = intelligence.deadline.deadline_date
     ? `${intelligence.deadline.urgency || "DEADLINE"}: ${intelligence.deadline.deadline_date}`
     : "Verify policy deadline";
@@ -242,8 +267,11 @@ export function ClaimDetailPage() {
   const mismatchCount = intelligence.contradictions.checks.filter(
     (check) => check.status === "Mismatch",
   ).length;
+  const reconciliationAlerts = reconciliation.mismatch_count + reconciliation.warning_count +
+    reconciliation.rows.filter((row) => row.status === "MISSING").length;
 
   const tabs: Array<{ id: TabId; label: string }> = [
+    { id: "matrix", label: `Verify & Portal Sheet (${reconciliationAlerts} Alert / ${reconciliation.match_count} Match)` },
     { id: "overview", label: language === "hi" ? "सारांश व आधिकारिक मार्ग" : "Overview & Official Guide" },
     { id: "documents", label: `${language === "hi" ? "दस्तावेज़ अपलोड" : "Upload & Evidence"} (${documents.length})` },
     { id: "timeline", label: `${language === "hi" ? "टाइमलाइन व मौसम" : "Timeline & Weather"}` },
@@ -395,27 +423,31 @@ export function ClaimDetailPage() {
           ))}
         </ul>
       </section>
-      <ThreeQuestionsBanner
-        language={language}
-        whatToDo={
-          language === "hi"
-            ? scheme_guide.summary_hi
-            : `${scheme_guide.name}: Follow the official intimation checklist before the policy deadline.`
-        }
-        missingText={
-          intelligence.gaps.missing_count > 0
+      {["SUBMITTED", "UNDER_REVIEW"].includes(claim.status) ? (
+        <section className="card-elevated border border-sky-200 bg-sky-50/70 p-4 sm:p-5">
+          <h2 className="text-base font-bold text-sky-950">What happens after uploading &amp; submitting?</h2>
+          <ol className="mt-3 grid gap-2 text-xs text-sky-950 sm:grid-cols-2">
+            <li className="rounded-lg bg-white/80 p-3"><strong>1. Keep a copy.</strong> Download the ClaimSaathi preparation PDF using the button above.</li>
+            <li className="rounded-lg bg-white/80 p-3"><strong>2. Verify the official docket.</strong> Check your acknowledgement through <a className="font-bold underline" href="https://pmfby.gov.in" target="_blank" rel="noreferrer">pmfby.gov.in</a> or call helpline 14447.</li>
+            <li className="rounded-lg bg-white/80 p-3"><strong>3. Track updates.</strong> Record official follow-ups and check this claim workspace for drafted reminders.</li>
+            <li className="rounded-lg bg-white/80 p-3"><strong>4. If it is rejected.</strong> Open the Rejection &amp; Appeal tab to review the rejection analysis and draft.</li>
+          </ol>
+          <button type="button" onClick={() => setTab("rejection")} className="mt-3 rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-950 hover:bg-sky-100">Open Rejection &amp; Appeal</button>
+          <p className="mt-3 text-[11px] text-sky-900">ClaimSaathi does not submit claims or verify official status on your behalf.</p>
+        </section>
+      ) : (
+        <ThreeQuestionsBanner
+          language={language}
+          whatToDo={language === "hi" ? scheme_guide.summary_hi : `${scheme_guide.name}: Follow the official intimation checklist before the policy deadline.`}
+          missingText={intelligence.gaps.missing_count > 0
             ? `${intelligence.gaps.missing_count} missing requirement(s): ${intelligence.gaps.missing_items.slice(0, 2).map((m) => m.label).join(", ")}`
-            : "All baseline documents present! Ready for farmer review."
-        }
-        nextActionText={
-          intelligence.gaps.missing_count > 0
+            : "All baseline documents present! Ready for farmer review."}
+          nextActionText={intelligence.gaps.missing_count > 0
             ? "Upload Missing Evidence"
-            : claim.status === "APPROVED_BY_FARMER"
-              ? "Record Submission Ref"
-              : "Review & Approve Draft"
-        }
-        onNextAction={() => setTab(intelligence.gaps.missing_count > 0 ? "documents" : "overview")}
-      />
+            : claim.status === "APPROVED_BY_FARMER" ? "Record Submission Ref" : "Review & Approve Draft"}
+          onNextAction={() => setTab(intelligence.gaps.missing_count > 0 ? "documents" : "overview")}
+        />
+      )}
       {notice ? (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -445,6 +477,7 @@ export function ClaimDetailPage() {
           </button>
         ))}
       </div>
+      {tab === "matrix" ? <ReconciliationPanel report={reconciliation} /> : null}
       {tab === "overview" ? (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
@@ -660,6 +693,20 @@ export function ClaimDetailPage() {
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900">{d.original_filename}</p>
                       {d.description ? <p className="text-xs text-slate-500">{d.description}</p> : null}
+                      {d.mime_type === "image/jpeg" || d.mime_type === "image/png" ? (
+                        <div className="mt-2">
+                          <button type="button" disabled={analyzingPhotoId === d.id} onClick={() => void handleAnalyzePhoto(d.id)} className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-900 hover:bg-brand-100 disabled:opacity-50">
+                            {analyzingPhotoId === d.id ? "Inspecting with Gemini…" : "AI Inspect"}
+                          </button>
+                          {photoAnalyses[d.id] || savedPhotoObservations[d.id] ? (
+                            <div className="mt-2 max-w-md rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-950">
+                              <p className="font-bold">Gemini Vision observation · {photoAnalyses[d.id]?.model || "saved inspection"}</p>
+                              <p className="mt-1 whitespace-pre-line">{photoAnalyses[d.id]?.observation || savedPhotoObservations[d.id]}</p>
+                              <p className="mt-2 border-t border-violet-200 pt-2 font-semibold">{photoAnalyses[d.id]?.disclaimer || "AI vision is not definitive proof of crop damage; review the image and supporting evidence yourself."}</p>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-xs font-bold text-brand-800">{d.document_type}</td>
                     <td className="px-4 py-3 text-xs text-slate-600">
@@ -736,33 +783,9 @@ export function ClaimDetailPage() {
           </section>
 
           <div className="space-y-5">
-            <section className="card-elevated p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  <CloudRain className="h-5 w-5 text-sky-700" />
-                  Weather Check
-                </h2>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void claimApi.checkWeather(claimId).then(setWeather)}
-                  className="rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-800"
-                >
-                  Check Open-Meteo
-                </button>
-              </div>
-              {weather ? (
-                <div className="mt-3 rounded-xl bg-sky-50 p-3.5 text-xs text-sky-950">
-                  <p className="font-bold">{weather.status}</p>
-                  <p className="mt-1">{weather.summary}</p>
-                  <p className="mt-2 italic text-sky-800">{weather.disclaimer}</p>
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">
-                  Retrieve historical district weather to contextualize your reported event (never definitive proof of field damage).
-                </p>
-              )}
-            </section>
+            <Suspense fallback={<section className="card-elevated p-5 text-xs text-slate-500">Loading rainfall chart…</section>}>
+              <WeatherChartCard claimId={claimId} />
+            </Suspense>
 
             <section className="card-elevated p-5">
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">

@@ -9,6 +9,7 @@ import type {
   DashboardSummary,
   Farm,
   Policy,
+  PhotoAnalysisResult,
   Profile,
   RejectionAnalysis,
   Reminder,
@@ -29,10 +30,6 @@ export const claimApi = {
   },
   async login(data: { email: string; password: string }) {
     const res = await apiClient.post<{ access_token: string; user: AuthUser }>("/auth/login", data);
-    return res.data;
-  },
-  async demoLogin() {
-    const res = await apiClient.post<{ access_token: string; user: AuthUser }>("/auth/demo-login");
     return res.data;
   },
   async me() {
@@ -145,6 +142,10 @@ export const claimApi = {
   },
   async deleteDocument(id: string) {
     await apiClient.delete(`/documents/${id}`);
+  },
+  async analyzePhoto(id: string) {
+    const res = await apiClient.post<PhotoAnalysisResult>(`/documents/${id}/analyze-photo`);
+    return res.data;
   },
 
   // Multi-agent & Intelligence

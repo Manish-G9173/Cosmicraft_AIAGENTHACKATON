@@ -196,7 +196,15 @@ export function PortalLayout() {
         </main>
 
         <footer className="border-t border-stone-200/80 bg-white/80 px-6 py-3 text-center text-xs text-slate-500">
-          ClaimSaathi assists with claim preparation only — it does not replace insurers, submit automatically, or guarantee approval. Official PMFBY Helpline: <strong>14447</strong>.
+          {language === "hi" ? (
+            <>
+              ClaimSaathi केवल दावा तैयार करने में मदद करता है — यह बीमा कंपनियों की जगह नहीं लेता, दावा जमा नहीं करता और मंज़ूरी की गारंटी नहीं देता। PMFBY की आधिकारिक हेल्पलाइन: <strong>14447</strong>।
+            </>
+          ) : (
+            <>
+              ClaimSaathi assists with claim preparation only — it does not replace insurers, submit automatically, or guarantee approval. Official PMFBY Helpline: <strong>14447</strong>.
+            </>
+          )}
         </footer>
       </div>
     </div>

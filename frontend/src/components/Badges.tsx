@@ -1,4 +1,10 @@
-export function ClaimStatusBadge({ status }: { status: string }) {
+export function ClaimStatusBadge({
+  status,
+  language = "en",
+}: {
+  status: string;
+  language?: "en" | "hi";
+}) {
   const styles: Record<string, string> = {
     CREATED: "bg-slate-100 text-slate-700 border-slate-200",
     COLLECTING_EVIDENCE: "bg-sky-50 text-sky-800 border-sky-200",
@@ -11,7 +17,19 @@ export function ClaimStatusBadge({ status }: { status: string }) {
     ACCEPTED: "bg-emerald-100 text-emerald-900 border-emerald-300",
     REJECTED: "bg-red-50 text-red-800 border-red-200",
   };
-  const label = status.replace(/_/g, " ");
+  const labelsHi: Record<string, string> = {
+    CREATED: "दर्ज",
+    COLLECTING_EVIDENCE: "दस्तावेज़ जुटाए जा रहे हैं",
+    VERIFYING: "जांच जारी",
+    ACTION_REQUIRED: "कार्रवाई ज़रूरी",
+    READY_FOR_REVIEW: "समीक्षा के लिए तैयार",
+    APPROVED_BY_FARMER: "किसान ने मंज़ूर किया",
+    SUBMITTED: "जमा किया गया",
+    UNDER_REVIEW: "समीक्षाधीन",
+    ACCEPTED: "स्वीकार",
+    REJECTED: "अस्वीकृत",
+  };
+  const label = language === "hi" ? labelsHi[status] || status.replace(/_/g, " ") : status.replace(/_/g, " ");
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${
@@ -42,16 +60,28 @@ export function EvidenceStatusBadge({ status }: { status: string }) {
   );
 }
 
-export function PriorityBadge({ priority }: { priority: string }) {
+export function PriorityBadge({
+  priority,
+  language = "en",
+}: {
+  priority: string;
+  language?: "en" | "hi";
+}) {
   const styles: Record<string, string> = {
     CRITICAL: "bg-red-100 text-red-900",
     HIGH: "bg-amber-100 text-amber-900",
     MEDIUM: "bg-sky-100 text-sky-900",
     LOW: "bg-stone-100 text-stone-700",
   };
+  const labelsHi: Record<string, string> = {
+    CRITICAL: "अत्यंत ज़रूरी",
+    HIGH: "उच्च",
+    MEDIUM: "मध्यम",
+    LOW: "कम",
+  };
   return (
     <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${styles[priority] || styles.MEDIUM}`}>
-      {priority}
+      {language === "hi" ? labelsHi[priority] || priority : priority}
     </span>
   );
 }

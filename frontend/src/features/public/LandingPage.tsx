@@ -1,226 +1,299 @@
 import {
+  ArrowDown,
   ArrowRight,
   Bot,
-  Clock,
+  Check,
+  Clock3,
   FileCheck2,
   FileSearch,
-  Mic,
   Scale,
   ShieldCheck,
   Sprout,
+  UploadCloud,
 } from "lucide-react";
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
-import { claimApi } from "@/services/claimApi";
+
+const copy = {
+  en: {
+    subtitle: "Crop insurance claim preparation, made clearer",
+    signIn: "Sign In",
+    getStarted: "Get Started",
+    dashboard: "Open Dashboard",
+    heroEyebrow: "A practical companion for crop-loss claims",
+    heroTitle: "A crop loss is hard enough. Get a clear next step.",
+    heroDescription: "ClaimSaathi helps you organize documents, spot mismatches, check policy deadlines, and prepare a claim packet in Hindi or English. It never files a claim for you.",
+    createAccount: "Create Free Account",
+    existingAccount: "Already have an account?",
+    scrollHint: "See how it works",
+    answersTitle: "Three clear answers for every claim",
+    answers: [
+      ["What should I do?", "See the relevant policy steps and deadline in plain language."],
+      ["What is missing or mismatched?", "Compare claim details with your uploaded documents and records."],
+      ["What is my next action?", "Get a focused checklist and a preparation report to review."],
+    ],
+    howTitle: "How it works",
+    howDescription: "Move from reporting a loss to a clear, reviewable claim preparation packet.",
+    steps: [
+      ["Report Crop Loss", "Enter the crop, loss date, cause, and affected area."],
+      ["Upload Docs & Photos", "Add policy, land, bank, sowing, and loss evidence."],
+      ["Auto-Verify Everything", "Rule checks compare key values, deadlines, and missing evidence."],
+      ["Ready PDF & 24-Field Portal Sheet", "Review a downloadable summary and copy available values."],
+    ],
+    compareTitle: "Why ClaimSaathi vs a plain chatbot?",
+    compareDescription: "Purpose-built claim records and checks help keep the review grounded in the documents you provide.",
+    compareHeadings: ["What you need", "ClaimSaathi", "Plain chatbot"],
+    compareRows: [
+      ["Cross-document mismatch audit", "Checks crop, area, cause, and IFSC across records", "You compare files and remember the differences"],
+      ["7-day archived rainfall", "Open-Meteo history when district and dates are supported", "No claim-linked archive chart built in"],
+      ["Persistent case tracking", "Claim workspace keeps documents, tasks, and timeline together", "Context may depend on chat history"],
+      ["PMFBY portal preparation", "24-field copy sheet with sourced values and manual notes", "No generated claim-specific portal sheet"],
+      ["Rejection letter review", "Checks recorded facts and prepares an appeal draft", "No connected claim record or evidence audit"],
+    ],
+    featureTitle: "Built around the work farmers need to do",
+    features: [
+      [Bot, "7 Specialized AI Agents", "Focused roles plan and carry out evidence, policy, deadline, and claim-preparation steps. Python validates tools and runs required checks."],
+      [Clock3, "Deadline Guardian", "Shows policy-based reporting windows and helps you keep track of next actions."],
+      [ShieldCheck, "Private & Verified", "Account-scoped claim records with rule-based checks that show which documents support each value."],
+      [Scale, "Rejection & Appeal Helper", "Review rejection reasons against saved facts and prepare a grievance or appeal draft."],
+    ],
+    ctaTitle: "Get your claim details organized before you contact the insurer.",
+    ctaDescription: "Create an account to keep your claim preparation in one private workspace.",
+    footerDisclaimer: "ClaimSaathi helps prepare and review claim information. It does not submit claims automatically and cannot guarantee approval.",
+    officialPortal: "Official PMFBY Portal",
+    helpline: "Helpline",
+    footerCopyright: "ClaimSaathi · Farmer claim preparation assistant",
+    included: "Included",
+    compareNote: "A chatbot can help answer questions; ClaimSaathi adds a saved case, document checks, and a structured preparation sheet.",
+  },
+  hi: {
+    subtitle: "फसल बीमा दावे की तैयारी, अब आसान",
+    signIn: "साइन इन",
+    getStarted: "शुरू करें",
+    dashboard: "डैशबोर्ड खोलें",
+    heroEyebrow: "फसल नुकसान के दावे के लिए व्यावहारिक साथी",
+    heroTitle: "फसल का नुकसान काफी कठिन है। अगला कदम साफ़ जानें।",
+    heroDescription: "ClaimSaathi दस्तावेज़ व्यवस्थित करने, उनमें अंतर पहचानने, पॉलिसी की समय-सीमा देखने और हिंदी या अंग्रेज़ी में दावा तैयार करने में मदद करता है। यह आपकी ओर से दावा जमा नहीं करता।",
+    createAccount: "मुफ़्त खाता बनाएँ",
+    existingAccount: "पहले से खाता है?",
+    scrollHint: "जानें यह कैसे काम करता है",
+    answersTitle: "हर दावे के लिए तीन साफ़ जवाब",
+    answers: [
+      ["मुझे क्या करना चाहिए?", "पॉलिसी के ज़रूरी कदम और समय-सीमा सरल भाषा में देखें।"],
+      ["क्या कमी या अंतर है?", "दावे की जानकारी को अपलोड किए दस्तावेज़ों और रिकॉर्ड से मिलाएँ।"],
+      ["मेरा अगला कदम क्या है?", "ज़रूरी कामों की सूची और समीक्षा के लिए तैयारी रिपोर्ट पाएँ।"],
+    ],
+    howTitle: "यह कैसे काम करता है",
+    howDescription: "नुकसान की जानकारी से समीक्षा योग्य दावा तैयारी तक चार आसान कदम।",
+    steps: [
+      ["फसल नुकसान बताएँ", "फसल, नुकसान की तारीख, कारण और प्रभावित क्षेत्र दर्ज करें।"],
+      ["दस्तावेज़ और फ़ोटो अपलोड करें", "पॉलिसी, ज़मीन, बैंक, बुआई और नुकसान के प्रमाण जोड़ें।"],
+      ["स्वचालित जाँच पाएँ", "नियम आधारित जाँच जानकारी, समय-सीमा और दस्तावेज़ों की कमी मिलाती है।"],
+      ["PDF और 24-फ़ील्ड पोर्टल शीट पाएँ", "डाउनलोड करने योग्य सारांश देखें और उपलब्ध जानकारी कॉपी करें।"],
+    ],
+    compareTitle: "ClaimSaathi या सामान्य चैटबॉट?",
+    compareDescription: "दस्तावेज़ और अलग-अलग जाँचें समीक्षा को आपके दिए रिकॉर्ड से जोड़कर रखती हैं।",
+    compareHeadings: ["ज़रूरत", "ClaimSaathi", "सामान्य चैटबॉट"],
+    compareRows: [
+      ["दस्तावेज़ों के बीच अंतर", "रिकॉर्ड में फसल, क्षेत्र, कारण और IFSC मिलाता है", "आपको फ़ाइलें खुद मिलाकर अंतर याद रखना होता है"],
+      ["7-दिन की पुरानी वर्षा जानकारी", "समर्थित ज़िले और तारीख़ के लिए Open-Meteo रिकॉर्ड", "दावे से जुड़ा वर्षा चार्ट उपलब्ध नहीं"],
+      ["दावे का रिकॉर्ड", "दस्तावेज़, काम और समयरेखा एक जगह सहेजता है", "जानकारी चैट इतिहास पर निर्भर हो सकती है"],
+      ["PMFBY पोर्टल तैयारी", "स्रोत और मैन्युअल निर्देशों सहित 24-फ़ील्ड शीट", "दावे के लिए तैयार पोर्टल शीट नहीं"],
+      ["अस्वीकृति पत्र की समीक्षा", "दर्ज तथ्यों से कारण मिलाकर अपील का मसौदा बनाता है", "जुड़ा हुआ दावा रिकॉर्ड या दस्तावेज़ जाँच नहीं"],
+    ],
+    featureTitle: "किसान के ज़रूरी कामों के लिए बनाया गया",
+    features: [
+      [Bot, "7 विशेष AI एजेंट", "अलग भूमिकाएँ दस्तावेज़, पॉलिसी, समय-सीमा और दावा तैयारी के कदम चुनती हैं। Python टूल जाँचता और ज़रूरी नियम चलाता है।"],
+      [Clock3, "समय-सीमा सहायक", "पॉलिसी की रिपोर्टिंग अवधि दिखाता है और अगले कदम याद रखने में मदद करता है।"],
+      [ShieldCheck, "निजी और स्रोत-जाँचा रिकॉर्ड", "हर खाते के अपने दावे और नियम आधारित जाँच, जिनमें हर जानकारी का स्रोत दिखता है।"],
+      [Scale, "अस्वीकृति और अपील सहायक", "अस्वीकृति के कारणों को दर्ज तथ्यों से मिलाकर शिकायत या अपील का मसौदा तैयार करता है।"],
+    ],
+    ctaTitle: "बीमा कंपनी से बात करने से पहले दावे की जानकारी व्यवस्थित करें।",
+    ctaDescription: "अपनी दावा तैयारी को एक निजी कार्यक्षेत्र में रखने के लिए खाता बनाएँ।",
+    footerDisclaimer: "ClaimSaathi दावा जानकारी तैयार और जाँचने में मदद करता है। यह अपने आप दावा जमा नहीं करता और मंज़ूरी की गारंटी नहीं देता।",
+    officialPortal: "आधिकारिक PMFBY पोर्टल",
+    helpline: "हेल्पलाइन",
+    footerCopyright: "ClaimSaathi · किसान दावा तैयारी सहायक",
+    included: "शामिल",
+    compareNote: "चैटबॉट सवालों के जवाब दे सकता है; ClaimSaathi सहेजा हुआ दावा, दस्तावेज़ जाँच और व्यवस्थित तैयारी शीट देता है।",
+  },
+} as const;
 
 export function LandingPage() {
-  const navigate = useNavigate();
-  const { setSession, user } = useAuth();
-  const [loadingDemo, setLoadingDemo] = useState(false);
-  const [error, setError] = useState("");
+  const { user, language, setLanguage } = useAuth();
+  const content = copy[language];
 
-  const handleTryDemo = async () => {
-    setError("");
-    setLoadingDemo(true);
-    try {
-      const res = await claimApi.demoLogin();
-      setSession(res.access_token, res.user);
-      navigate("/app");
-    } catch {
-      setError("Could not connect to ClaimSaathi server. Please verify the backend is running.");
-    } finally {
-      setLoadingDemo(false);
-    }
+  const setPageLanguage = (nextLanguage: "en" | "hi") => {
+    setLanguage(nextLanguage);
   };
 
-  const features = [
-    {
-      icon: Bot,
-      color: "bg-emerald-100 text-brand-800",
-      title: "Gemini-Planned Claim Workflow",
-      desc: "Gemini selects approved tools for the farmer's request. Python validates the plan and runs required evidence and deadline checks.",
-    },
-    {
-      icon: Clock,
-      color: "bg-amber-100 text-amber-900",
-      title: "Deadline Guardian",
-      desc: "Tracks category-specific reporting windows from your policy, flags urgent/overdue actions & schedules reminders.",
-    },
-    {
-      icon: FileSearch,
-      color: "bg-sky-100 text-sky-900",
-      title: "Evidence & OCR Intelligence",
-      desc: "Upload PDFs or field photos with consent-based GPS metadata, duplicate detection, and chronological timelines.",
-    },
-    {
-      icon: ShieldCheck,
-      color: "bg-teal-100 text-teal-900",
-      title: "Weather & Contradiction Check",
-      desc: "Cross-checks Open-Meteo local weather plus crop, area & date consistency — never guessing field damage.",
-    },
-    {
-      icon: FileCheck2,
-      color: "bg-lime-100 text-lime-900",
-      title: "Downloadable PDF Reports",
-      desc: "Generates structured Claim Readiness Reports & draft crop-loss intimation letters ready to download or share.",
-    },
-    {
-      icon: Scale,
-      color: "bg-orange-100 text-orange-900",
-      title: "Official Help & Rejection Appeals",
-      desc: "Guides you to pmfby.gov.in (Helpline 14447), analyzes rejection letters, and drafts grievance appeals.",
-    },
-  ];
-
   return (
-    <div className="min-h-screen text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-700 text-amber-300 shadow-sm">
+    <div className="min-h-screen overflow-x-hidden bg-[#fbfcf8] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <Link to="/" className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-800 text-lime-300">
               <Sprout className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-lg font-extrabold leading-none tracking-tight text-brand-900">
-                ClaimSaathi
-              </p>
-              <p className="text-[11px] font-medium text-slate-500">
-                किसान फसल बीमा AI सहायक
-              </p>
-            </div>
-          </div>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-base font-extrabold leading-tight tracking-tight text-brand-950">ClaimSaathi</span>
+              <span className="hidden text-[10px] font-medium text-slate-500 sm:block">{content.subtitle}</span>
+            </span>
+          </Link>
 
-          <div className="flex items-center gap-2.5">
+          <nav className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="Main navigation">
+            <div className="flex rounded-full border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-bold">
+              <button type="button" aria-pressed={language === "en"} onClick={() => setPageLanguage("en")} className={`rounded-full px-2.5 py-1.5 ${language === "en" ? "bg-brand-800 text-white" : "text-slate-600 hover:text-slate-900"}`}>EN</button>
+              <button type="button" aria-pressed={language === "hi"} onClick={() => setPageLanguage("hi")} className={`rounded-full px-2.5 py-1.5 ${language === "hi" ? "bg-brand-800 text-white" : "text-slate-600 hover:text-slate-900"}`}>हिंदी</button>
+            </div>
             {user ? (
-              <Link
-                to="/app"
-                className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-800"
-              >
-                Open Workspace
-              </Link>
+              <Link to="/app" className="rounded-full bg-brand-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-900 sm:px-4 sm:text-sm">{content.dashboard}</Link>
             ) : (
               <>
-                <Link
-                  to="/auth"
-                  className="rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100"
-                >
-                  Sign In
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => void handleTryDemo()}
-                  disabled={loadingDemo}
-                  className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
-                >
-                  {loadingDemo ? "Starting…" : "Try Live Demo"}
-                </button>
+                <Link to="/auth" className="hidden rounded-full px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-stone-100 sm:inline-flex sm:px-3 sm:text-sm">{content.signIn}</Link>
+                <Link to="/auth?mode=register" className="rounded-full bg-brand-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-900 sm:px-4 sm:text-sm">{content.getStarted}</Link>
               </>
             )}
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-        <section className="grid items-center gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-xs font-bold text-brand-800">
-              <Mic className="h-3.5 w-3.5" />
-              Voice + Hindi & English · Gemini-Planned Claim Tools
-            </span>
-
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl">
-              Crop loss happens fast.{" "}
-              <span className="text-brand-700">ClaimSaathi</span> guides your claim step by step.
-            </h1>
-
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              Speak or type in simple Hindi or English. ClaimSaathi organizes evidence, tracks
-              policy deadlines, catches contradictions, builds your readiness PDF, and guides you to
-              official channels — without ever faking submissions or promising approval.
-            </p>
-
-            {error ? (
-              <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="mt-7 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => void handleTryDemo()}
-                disabled={loadingDemo}
-                className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-brand-900/15 transition hover:bg-brand-800 disabled:opacity-60"
-              >
-                <span>{loadingDemo ? "Opening Demo…" : "Launch Demo Farmer Workspace"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <Link
-                to="/auth?mode=register"
-                className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-800 shadow-xs hover:bg-stone-50"
-              >
-                Create Farmer Account
-              </Link>
-            </div>
-            <p className="mt-3 text-xs text-slate-500">
-              Demo includes synthetic wheat rainfall & rejection cases clearly labeled for testing.
-            </p>
-          </div>
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl bg-gradient-to-br from-brand-900 via-[#0e4e30] to-[#0a3c28] p-6 text-white shadow-2xl shadow-brand-950/20">
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                Every Farmer Gets 3 Clear Answers
-              </p>
-              <div className="mt-4 space-y-3">
-                {[
-                  {
-                    n: "1",
-                    q: "What should I do?",
-                    a: "Identify your scheme (e.g. PMFBY), loss category, and exact policy rules in simple Hindi/English.",
-                  },
-                  {
-                    n: "2",
-                    q: "What evidence am I missing?",
-                    a: "Detect missing land records, photos, receipts, duplicates, or date/area contradictions instantly.",
-                  },
-                  {
-                    n: "3",
-                    q: "What is my next action?",
-                    a: "Get a prioritized checklist, deadline countdown, PDF readiness report, and official 14447 guidance.",
-                  },
-                ].map((item) => (
-                  <div key={item.n} className="rounded-2xl bg-white/10 p-4 backdrop-blur-xs">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-extrabold text-slate-950">
-                        {item.n}
-                      </span>
-                      <h2 className="text-sm font-bold text-white">{item.q}</h2>
-                    </div>
-                    <p className="mt-1.5 pl-8 text-xs leading-relaxed text-emerald-100/90">
-                      {item.a}
-                    </p>
-                  </div>
-                ))}
+      <main>
+        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#eef5e8] via-[#f7f8ed] to-[#f8ead4]">
+          <div className="pointer-events-none absolute -right-28 top-0 -z-10 h-80 w-80 rounded-full bg-lime-300/25 blur-3xl" />
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:px-8 lg:py-24">
+            <div className="lg:col-span-7">
+              <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/75 px-3.5 py-1.5 text-xs font-bold text-brand-900">
+                <Sprout className="h-4 w-4" /> {content.heroEyebrow}
+              </span>
+              <h1 className="mt-5 max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-brand-950 sm:text-5xl lg:text-6xl">{content.heroTitle}</h1>
+              <p className="mt-5 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">{content.heroDescription}</p>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link to={user ? "/app" : "/auth?mode=register"} className="inline-flex items-center gap-2 rounded-xl bg-[#fa7657] px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-orange-900/10 transition hover:bg-[#e96c50]">
+                  {user ? content.dashboard : content.createAccount}<ArrowRight className="h-4 w-4" />
+                </Link>
+                {!user ? <p className="text-sm font-medium text-slate-700">{content.existingAccount} <Link to="/auth" className="font-extrabold text-brand-800 underline decoration-brand-300 underline-offset-4 hover:text-brand-950">{content.signIn}</Link></p> : null}
               </div>
-              <p className="mt-4 text-center text-[11px] font-medium text-emerald-200/80">
-                Human-in-the-loop · Never auto-submits without farmer approval
-              </p>
+              <a href="#how-it-works" className="mt-8 inline-flex items-center gap-2 text-xs font-bold text-brand-900 hover:underline">
+                {content.scrollHint}<ArrowDown className="h-4 w-4" />
+              </a>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="rounded-[1.75rem] bg-[#073b2b] p-5 text-white shadow-2xl shadow-emerald-950/20 sm:p-6">
+                <div className="flex items-center gap-2 text-lime-300"><Check className="h-5 w-5" /><p className="text-xs font-extrabold uppercase tracking-[0.12em]">{content.answersTitle}</p></div>
+                <div className="mt-4 space-y-3">
+                  {content.answers.map(([question, answer], index) => (
+                    <article key={question} className="rounded-2xl border border-white/10 bg-white/[0.07] p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-lime-300 text-xs font-extrabold text-emerald-950">{index + 1}</span>
+                        <div><h2 className="text-sm font-bold text-white">{question}</h2><p className="mt-1.5 text-xs leading-relaxed text-emerald-100/90">{answer}</p></div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </section>
-        <section className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((f) => (
-            <article key={f.title} className="card-elevated p-6 transition hover:-translate-y-0.5">
-              <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${f.color}`}>
-                <f.icon className="h-5 w-5" />
-              </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">{f.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{f.desc}</p>
-            </article>
-          ))}
+
+        <section id="how-it-works" className="scroll-mt-24 border-b border-stone-200 bg-white py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">01 / {content.howTitle}</p>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">{content.howTitle}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">{content.howDescription}</p>
+            </div>
+            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {content.steps.map(([title, description], index) => {
+                const StepIcon = [FileSearch, UploadCloud, ShieldCheck, FileCheck2][index];
+                return (
+                  <article key={title} className="relative rounded-2xl border border-stone-200 bg-[#fbfcf8] p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-3xl font-black tracking-tight text-emerald-100">0{index + 1}</span>
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-brand-800"><StepIcon className="h-5 w-5" /></span>
+                    </div>
+                    <h3 className="mt-5 text-base font-extrabold text-slate-900">{title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-[#f4f7f1] py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-3xl">
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">02 / {language === "en" ? "Purpose-built checks" : "दावे के लिए खास जाँचें"}</p>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">{content.compareTitle}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">{content.compareDescription}</p>
+            </div>
+            <div className="mt-8 overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead className="bg-[#073b2b] text-white">
+                  <tr>{content.compareHeadings.map((heading, index) => <th key={heading} className={`px-5 py-4 text-xs font-extrabold uppercase tracking-wide ${index === 0 ? "w-[25%]" : "w-[37.5%]"}`}>{heading}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {content.compareRows.map(([capability, saathi, chatbot]) => (
+                    <tr key={capability}>
+                      <th scope="row" className="px-5 py-4 align-top font-bold text-slate-900">{capability}</th>
+                      <td className="px-5 py-4 align-top"><span className="mb-1 inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800"><Check className="h-3.5 w-3.5" />{content.included}</span><p className="text-xs leading-relaxed text-slate-700">{saathi}</p></td>
+                      <td className="px-5 py-4 align-top text-xs leading-relaxed text-slate-500">{chatbot}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">{content.compareNote}</p>
+          </div>
+        </section>
+
+        <section className="bg-white py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">03 / {language === "en" ? "A steadier way to prepare" : "दावे की बेहतर तैयारी"}</p>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">{content.featureTitle}</h2>
+            </div>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {content.features.map(([FeatureIcon, title, description], index) => (
+                <article key={title} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${["bg-emerald-100 text-emerald-900", "bg-amber-100 text-amber-900", "bg-sky-100 text-sky-900", "bg-violet-100 text-violet-900"][index]}`}><FeatureIcon className="h-5 w-5" /></span>
+                  <h3 className="mt-4 text-base font-extrabold text-slate-900">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="px-4 pb-14 sm:px-6 sm:pb-20 lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col gap-6 rounded-[1.75rem] bg-[#073b2b] px-6 py-9 text-white sm:px-10 sm:py-12 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-lime-300">{language === "en" ? "Start with your own account" : "अपने खाते से शुरुआत करें"}</p>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">{content.ctaTitle}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-emerald-100">{content.ctaDescription}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <Link to={user ? "/app" : "/auth?mode=register"} className="inline-flex items-center gap-2 rounded-xl bg-lime-300 px-5 py-3 text-sm font-extrabold text-emerald-950 hover:bg-lime-200">{user ? content.dashboard : content.createAccount}<ArrowRight className="h-4 w-4" /></Link>
+              {!user ? <Link to="/auth" className="rounded-xl border border-white/30 px-5 py-3 text-sm font-bold text-white hover:bg-white/10">{content.signIn}</Link> : null}
+            </div>
+          </div>
         </section>
       </main>
+
+      <footer className="border-t border-stone-200 bg-[#f4f7f1]">
+        <div className="mx-auto grid max-w-7xl gap-5 px-4 py-7 sm:px-6 md:grid-cols-[1fr_auto] md:items-center lg:px-8">
+          <div className="max-w-3xl">
+            <p className="text-xs leading-relaxed text-slate-700">{content.footerDisclaimer}</p>
+            <p className="mt-2 text-[11px] text-slate-500">{content.footerCopyright}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold">
+            <a href="https://pmfby.gov.in/" target="_blank" rel="noreferrer" className="text-brand-800 underline decoration-brand-300 underline-offset-4 hover:text-brand-950">{content.officialPortal}</a>
+            <span className="text-slate-700">{content.helpline}: 14447</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

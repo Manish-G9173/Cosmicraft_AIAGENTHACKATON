@@ -85,7 +85,12 @@ def login(payload: LoginRequest, settings: SettingsDep) -> dict:
 
 @router.post("/demo-login")
 def demo_login(settings: SettingsDep) -> dict:
-    """Instant login into the clearly labeled synthetic demo farmer workspace."""
+    """Login to the synthetic workspace only when explicitly enabled."""
+    if not settings.allow_demo_login:
+        raise HTTPException(
+            status_code=403,
+            detail="Demo login is disabled. Please register or sign in with your farmer account.",
+        )
     with db_session(settings.db_path) as conn:
         user = row_to_dict(
             conn.execute("SELECT id, email, is_demo FROM auth_users WHERE email = ?", (DEMO_EMAIL,)).fetchone()

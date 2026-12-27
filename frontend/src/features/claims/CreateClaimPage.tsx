@@ -262,7 +262,12 @@ export function CreateClaimPage() {
             {voice.isSupported ? (
               <button
                 type="button"
-                onClick={voice.startListening}
+                aria-label={
+                  voice.listening
+                    ? language === "hi" ? "सुनना बंद करें" : "Stop listening"
+                    : language === "hi" ? "बोलकर लिखें" : "Tap to Speak"
+                }
+                onClick={() => voice.listening ? voice.stopListening() : voice.startListening()}
                 className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
                   voice.listening
                     ? "animate-pulse bg-red-600 text-white"
@@ -272,7 +277,7 @@ export function CreateClaimPage() {
                 {voice.listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
                 <span>
                   {voice.listening
-                    ? language === "hi" ? "सुन रहे हैं…" : "Listening…"
+                    ? language === "hi" ? "सुनना बंद करें" : "Stop listening"
                     : language === "hi" ? "बोलकर लिखें" : "Tap to Speak"}
                 </span>
               </button>
