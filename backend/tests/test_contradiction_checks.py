@@ -58,6 +58,58 @@ def test_cross_record_checks_show_match_mismatch_and_missing_sources() -> None:
     )
 
 
+def test_cause_of_loss_groups_common_synonyms_and_reports_mismatch_or_missing() -> None:
+    equivalent_causes = [
+        ("Pest infestation", "Insect attack"),
+        ("Hailstorm", "Hail"),
+        ("Drought", "Dry spell"),
+        ("Drought", "Dry weather"),
+        ("Heavy rainfall / waterlogging", "Rain"),
+        ("Waterlogging", "Flooding"),
+    ]
+    for claim_cause, document_cause in equivalent_causes:
+        result = detect_contradictions(
+            {"damage_cause": claim_cause},
+            None,
+            None,
+            [],
+            documents=[{
+                "original_filename": "cause-note.pdf",
+                "extracted_text": f"Cause of Loss: {document_cause}",
+            }],
+        )
+        cause_check = next(
+            check for check in result["checks"] if check["field"] == "cause_of_loss"
+        )
+        assert cause_check["status"] == "Match"
+
+    mismatch = detect_contradictions(
+        {"damage_cause": "Heavy rain"},
+        None,
+        None,
+        [],
+        documents=[{
+            "original_filename": "cause-note.pdf",
+            "extracted_text": "Cause of Loss: Hailstorm",
+        }],
+    )
+    mismatch_check = next(
+        check for check in mismatch["checks"] if check["field"] == "cause_of_loss"
+    )
+    assert mismatch_check["status"] == "Mismatch"
+    assert mismatch_check["sources"] == [
+        {"source": "Claim", "value": "Heavy rain"},
+        {"source": "Uploaded document: cause-note.pdf", "value": "Hailstorm"},
+    ]
+
+    missing = detect_contradictions({}, None, None, [])
+    missing_check = next(
+        check for check in missing["checks"] if check["field"] == "cause_of_loss"
+    )
+    assert missing_check["status"] == "Missing"
+    assert missing_check["sources"] == []
+
+
 def test_demo_seed_adds_area_mismatch_document_even_when_demo_user_exists(
     tmp_path,
 ) -> None:
@@ -65,6 +117,10 @@ def test_demo_seed_adds_area_mismatch_document_even_when_demo_user_exists(
     upload_root = tmp_path / "uploads"
     init_db(db_path)
     seed_demo_data(db_path, upload_root)
+    with db_session(db_path) as conn:
+        conn.execute(
+            "UPDATE documents SET extracted_text = REPLACE(extracted_text, 'Cause of Loss: Hailstorm', 'Cause of Loss: Heavy Rainfall') WHERE id = 'demo-doc-area-mismatch'"
+        )
     seed_demo_data(db_path, upload_root)
 
     with db_session(db_path) as conn:
@@ -90,6 +146,7 @@ def test_demo_seed_adds_area_mismatch_document_even_when_demo_user_exists(
 
     assert len(mismatch_docs) == 1
     assert "SYNTHETIC" in mismatch_docs[0]["original_filename"]
+    assert "Cause of Loss: Hailstorm" in mismatch_docs[0]["extracted_text"]
     checks = detect_contradictions(
         claim,
         farm,
@@ -103,6 +160,7 @@ def test_demo_seed_adds_area_mismatch_document_even_when_demo_user_exists(
     assert by_field["crop"]["status"] == "Match"
     assert by_field["khasra"]["status"] == "Match"
     assert by_field["policy_number"]["status"] == "Match"
+    assert by_field["cause_of_loss"]["status"] == "Mismatch"
     area_check = next(
         check for check in checks if check["field"] == "affected_vs_insured_area"
     )

@@ -47,14 +47,8 @@ def _ensure_demo_area_mismatch_document(conn, upload_root: Path) -> None:
     ).fetchone()
     if not claim:
         return
-    existing = conn.execute(
-        "SELECT storage_path FROM documents WHERE id = ?",
-        ("demo-doc-area-mismatch",),
-    ).fetchone()
     storage_path = f"{DEMO_USER_ID}/synthetic_demo_land_record_area_mismatch.pdf"
     file_path = upload_root / storage_path
-    if existing and file_path.exists():
-        return
 
     lines = [
         "SYNTHETIC DEMO DOCUMENT - NOT AN OFFICIAL LAND RECORD",
@@ -63,7 +57,9 @@ def _ensure_demo_area_mismatch_document(conn, upload_root: Path) -> None:
         "Policy Number: DEMO-PMFBY-HR-2026-0091",
         "Khasra Number: KH-248/12",
         "Recorded Area: 1.5 Hectares",
+        "Cause of Loss: Hailstorm",
         "DELIBERATE DEMO MISMATCH: Farm and policy records show 2.5 hectares.",
+        "DELIBERATE CAUSE MISMATCH: Claim record says heavy rainfall and waterlogging.",
     ]
     file_size, extracted_text = _write_synthetic_pdf(
         file_path,
@@ -80,6 +76,20 @@ def _ensure_demo_area_mismatch_document(conn, upload_root: Path) -> None:
           created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, 'application/pdf', ?, 'SUPPORTING_DOCUMENT',
           'COMPLETED', 'synthetic_demo_text', 1.0, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          farmer_id = excluded.farmer_id,
+          claim_id = excluded.claim_id,
+          policy_id = excluded.policy_id,
+          storage_path = excluded.storage_path,
+          original_filename = excluded.original_filename,
+          file_size_bytes = excluded.file_size_bytes,
+          document_type = excluded.document_type,
+          extraction_status = excluded.extraction_status,
+          extraction_method = excluded.extraction_method,
+          extraction_confidence = excluded.extraction_confidence,
+          extracted_text = excluded.extracted_text,
+          pages_json = excluded.pages_json,
+          updated_at = excluded.updated_at
         """,
         (
             "demo-doc-area-mismatch",

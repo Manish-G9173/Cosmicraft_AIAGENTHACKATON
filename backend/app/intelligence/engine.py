@@ -98,6 +98,7 @@ def _document_crosscheck_values(
         "crop": [],
         "policy_number": [],
         "khasra": [],
+        "cause_of_loss": [],
         "area_affected": [],
         "area_capacity": [],
     }
@@ -106,6 +107,7 @@ def _document_crosscheck_values(
         "crop": r"(?:^|[|\n])\s*Crop(?:\s+Name)?\s*[:#]\s*([^|\n\r,]+)",
         "policy_number": r"(?:^|[|\n])\s*Policy(?:\s+(?:Number|No\.?))?\s*[:#]\s*([^|\n\r,]+)",
         "khasra": r"(?:^|[|\n])\s*(?:Khasra(?:\s+(?:No\.?|Number))?|Survey\s+No\.?)\s*[:#]\s*([^|\n\r,]+)",
+        "cause_of_loss": r"(?:^|[|\n])\s*(?:Cause\s+of\s+Loss|Damage\s+Cause|Loss\s+Cause|Cause)\s*[:#]\s*([^|\n\r]+)",
     }
     evidence_by_id = {str(doc.get("id")): doc for doc in documents if doc.get("id")}
 
@@ -145,6 +147,9 @@ def _document_crosscheck_values(
         "policy_number": "policy_number",
         "land_record_khasra": "khasra",
         "khasra_number": "khasra",
+        "damage_cause": "cause_of_loss",
+        "cause_of_loss": "cause_of_loss",
+        "loss_cause": "cause_of_loss",
         "affected_area_hectares": "area_affected",
         "insured_area_hectares": "area_capacity",
         "land_area_hectares": "area_capacity",
@@ -177,7 +182,8 @@ def _document_crosscheck_values(
 def _comparison_check(
     field: str, label: str, sources: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    distinct_values = {_normalized_check_value(entry["value"]) for entry in sources}
+    normalizer = _normalized_cause_value if field == "cause_of_loss" else _normalized_check_value
+    distinct_values = {normalizer(entry["value"]) for entry in sources}
     if len(sources) < 2:
         status = "Missing"
     elif len(distinct_values) == 1:
@@ -190,6 +196,21 @@ def _comparison_check(
         "status": status,
         "sources": [{"source": entry["source"], "value": entry["value"]} for entry in sources],
     }
+
+
+def _normalized_cause_value(value: Any) -> str:
+    text = str(value).casefold()
+    groups = set()
+    group_patterns = {
+        "pest": r"\b(?:pests?|insects?|infestation|locusts?|worms?|caterpillars?|aphids?)\b|कीट|टिड्डी",
+        "hail": r"\b(?:hail\w*|ice pellets?)\b|ओला|ओलावृष्टि",
+        "drought": r"\b(?:drought|dry spell|dry conditions?|dry weather|water scarcity|water shortage|moisture stress)\b|सूखा|सूखे",
+        "rain_waterlogging": r"\b(?:rain\w*|water\s*logging|flood\w*|inundation|heavy precipitation)\b|बारिश|वर्षा|जलभराव|अतिवृष्टि",
+    }
+    for group, pattern in group_patterns.items():
+        if re.search(pattern, text, flags=re.IGNORECASE):
+            groups.add(group)
+    return "|".join(sorted(groups)) if groups else _normalized_check_value(value)
 
 
 def _area_comparison_check(
@@ -364,6 +385,11 @@ def detect_contradictions(
         crop_sources.append({"source": "Policy record", "value": str(policy["crop_name"]).strip()})
     crop_sources.extend(document_values["crop"])
 
+    cause_sources = []
+    if _known_value(claim.get("damage_cause")):
+        cause_sources.append({"source": "Claim", "value": str(claim["damage_cause"]).strip()})
+    cause_sources.extend(document_values["cause_of_loss"])
+
     policy_number_sources = []
     if policy and _known_value(policy.get("policy_number")):
         policy_number_sources.append({"source": "Policy record linked to claim", "value": str(policy["policy_number"]).strip()})
@@ -377,6 +403,7 @@ def detect_contradictions(
     checks = [
         _comparison_check("farmer_name", "Farmer name", farmer_name_sources),
         _comparison_check("crop", "Crop", crop_sources),
+        _comparison_check("cause_of_loss", "Cause of loss", cause_sources),
         _area_comparison_check(claim, farm, policy, document_values),
         _comparison_check("khasra", "Khasra number", khasra_sources),
         _comparison_check("policy_number", "Policy number", policy_number_sources),
