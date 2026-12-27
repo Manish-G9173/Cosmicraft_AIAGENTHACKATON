@@ -4,8 +4,7 @@
 
 Crop-loss reporting can mean searching across policy papers, land records, loss evidence, and deadlines while trying to understand what to do next. ClaimSaathi brings those records into one place, checks for discrepancies, and helps a farmer prepare information for review before contacting an insurer or official channel.
 
-Built for the **Cosmicraft AI Agent Hackathon** with **Codex**.
-
+Built for the **Cosmicraft AI Agent Hackathon** 
 **Live app:** [cosmicraft-aiagenthackaton.vercel.app](https://cosmicraft-aiagenthackaton.vercel.app/)
 
 ## Try the demo
