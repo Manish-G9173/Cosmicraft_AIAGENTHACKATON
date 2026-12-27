@@ -9,6 +9,7 @@ from pydantic import SecretStr
 
 from app.ai.agents import engine as orchestrator_engine
 from app.ai.agents import planner
+from app.ai.agents import summary as summary_writer
 from app.ai.providers.base import AIProviderError
 from app.ai.providers.factory import AIProviderFactory
 from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
@@ -264,6 +265,7 @@ def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
         raise AIProviderError(f"upstream rejected key {test_key}: temporary outage")
 
     monkeypatch.setattr(orchestrator_engine, "build_gemini_plan", fail_gemini)
+    monkeypatch.setattr(orchestrator_engine, "write_gemini_summary", fail_gemini)
     with caplog.at_level(logging.WARNING, logger="app.ai.agents.engine"):
         response = client.post(
             "/api/v1/agents/run",
@@ -276,13 +278,120 @@ def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
     assert workflow["plan_source"] == "backup"
     assert all(step["reason"] for step in workflow["plan"])
     summary = workflow["summary"]
-    assert summary.startswith("AI summary unavailable, showing rule-based summary.")
+    assert summary.startswith("AI summary unavailable.")
     assert f"Readiness score: {expected_readiness}%" in summary
     assert "Missing items: None" not in summary
     for label in expected_missing:
         assert label in summary
     assert "upstream rejected key [REDACTED]: temporary outage" in caplog.text
     assert test_key not in caplog.text
+
+
+def test_gemini_summary_is_limited_to_successful_tool_results() -> None:
+    plan = [
+        {"agent": "monitoring", "tool": "calculate_deadline"},
+        {"agent": "evidence", "tool": "detect_missing_evidence"},
+    ]
+    results = {
+        "monitoring.calculate_deadline": {
+            "status": "PAST_POLICY_WINDOW",
+            "deadline_date": "2026-12-04",
+            "summary": "The policy deadline was 2026-12-04.",
+            "private_note": "Do not send this to Gemini.",
+        },
+        "evidence.detect_missing_evidence": {
+            "missing_count": 1,
+            "missing_items": [{"label": "Field Damage Photographs", "status": "MISSING"}],
+        },
+        "eligibility.verify_claim_requirements.error": "Tool failed.",
+    }
+    verified = summary_writer.verified_tool_results(plan, results)
+
+    assert set(verified) == {"calculate_deadline", "detect_missing_evidence"}
+    assert "private_note" not in verified["calculate_deadline"]
+    assert verified["detect_missing_evidence"]["missing_items"] == [
+        {"label": "Field Damage Photographs", "status": "MISSING"}
+    ]
+    response = json.dumps({
+        "lines": [
+            {"tool": "calculate_deadline", "text": "The policy deadline was December 4."},
+            {"tool": "detect_missing_evidence", "text": "Field damage photos are missing."},
+        ]
+    })
+    assert summary_writer._validated_summary(response, verified) == (
+        "The policy deadline was December 4.\nField damage photos are missing."
+    )
+    with pytest.raises(ValueError, match="without a successful result"):
+        summary_writer._validated_summary(
+            json.dumps({"lines": [{"tool": "verify_claim_requirements", "text": "Not verified."}]}),
+            verified,
+        )
+    with pytest.raises(ValueError, match="approval promise"):
+        summary_writer._validated_summary(
+            json.dumps({"lines": [{"tool": "calculate_deadline", "text": "Your claim is guaranteed."}]}),
+            verified,
+        )
+
+
+def test_final_gemini_summary_runs_after_required_tools_and_keeps_request_language(
+    client: TestClient,
+    monkeypatch,
+) -> None:
+    headers = _register_and_auth(client, "summary-after-tools@example.com")
+    claim = client.post(
+        "/api/v1/claims",
+        headers=headers,
+        json={
+            "crop_name": "Wheat",
+            "damage_cause": "Hailstorm",
+            "damage_date": "2026-12-01",
+            "affected_area_hectares": 1.5,
+        },
+    )
+    assert claim.status_code == 201, claim.text
+    claim_id = claim.json()["id"]
+
+    monkeypatch.setattr(
+        orchestrator_engine,
+        "build_gemini_plan",
+        lambda *args: (
+            "MONITORING",
+            [
+                {
+                    "agent": "monitoring",
+                    "title": "Calculate deadline",
+                    "tool": "calculate_deadline",
+                    "reason": "The farmer requested a deadline check.",
+                },
+                {
+                    "agent": "evidence",
+                    "title": "Check missing evidence",
+                    "tool": "detect_missing_evidence",
+                    "reason": "Always check missing evidence.",
+                },
+            ],
+        ),
+    )
+    observed = {}
+
+    def summarize(settings, farmer_request, plan, results):
+        observed["request"] = farmer_request
+        observed["results"] = set(results)
+        return "दावा समय-सीमा जाँची गई।\nज़रूरी दस्तावेज़ों की जाँच पूरी हुई।"
+
+    monkeypatch.setattr(orchestrator_engine, "write_gemini_summary", summarize)
+    response = client.post(
+        "/api/v1/agents/run",
+        headers=headers,
+        json={"claim_id": claim_id, "objective": "मेरे दावे की समय-सीमा बताएं"},
+    )
+
+    assert response.status_code == 200, response.text
+    workflow = response.json()
+    assert workflow["summary"] == "दावा समय-सीमा जाँची गई।\nज़रूरी दस्तावेज़ों की जाँच पूरी हुई।"
+    assert observed["request"] == "मेरे दावे की समय-सीमा बताएं"
+    assert "monitoring.calculate_deadline" in observed["results"]
+    assert "evidence.detect_missing_evidence" in observed["results"]
 
 
 def test_gemini_plan_follows_rejected_claim_request_and_adds_required_checks(

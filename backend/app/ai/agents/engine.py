@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from app.ai.agents.planner import REQUIRED_STEPS, build_gemini_plan
+from app.ai.agents.summary import write_gemini_summary
 from app.ai.providers.base import AIProviderError
 from app.ai.providers.factory import AIProviderFactory
 from app.ai.tools.registry import TOOL_SPECS, ToolContext, ToolExecutionError, execute_tool
@@ -396,9 +397,21 @@ def run_orchestrator_workflow(
     )
     conn.commit()
 
-    summary_text = _synthesize_summary(
-        understanding, shared_results, effective_missing_items, plan_source
-    )
+    try:
+        summary_text = write_gemini_summary(
+            settings,
+            objective,
+            plan,
+            shared_results,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Gemini final summary failed; using rule-based summary: %s",
+            _redact_gemini_error(exc, settings),
+        )
+        summary_text = _synthesize_summary(
+            understanding, shared_results, effective_missing_items
+        )
     shared_results["final_summary"] = summary_text
 
     conn.execute(
@@ -428,7 +441,6 @@ def _synthesize_summary(
     understanding: dict[str, Any],
     results: dict[str, Any],
     missing_items: list[dict[str, Any]],
-    plan_source: str,
 ) -> str:
     elig = (results.get("eligibility.verify_claim_requirements") or {}).get("eligibility", {})
     assessment = results.get("claim_assessment") or results.get("eligibility.verify_claim_requirements") or {}
@@ -437,11 +449,7 @@ def _synthesize_summary(
     if not missing_items:
         missing_items = gaps.get("missing_items", [])
     missing_labels = [m["label"] for m in missing_items]
-    fallback_notice = (
-        "AI summary unavailable, showing rule-based summary. "
-        if plan_source == "backup"
-        else ""
-    )
+    fallback_notice = "AI summary unavailable. Showing rule-based summary. "
 
     if understanding["language"] == "hi":
         miss_txt = ", ".join(missing_labels) if missing_labels else "कोई नहीं"
