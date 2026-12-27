@@ -137,6 +137,3 @@ Open `http://localhost:5173`. The frontend template points to the local API at `
 - Current persistence is SQLite and local file storage. A free host with ephemeral storage may reset database rows and uploaded files after a restart or redeploy.
 - Gemini can time out or be unavailable. In that case the app uses the backup plan or rule-based summary; model output is not a substitute for insurer or official review.
 
-## Built with Codex
-
-OpenAI Codex was used as a coding assistant during development. The implemented behavior described above is based on the project code; Codex does not make claim decisions or submit anything on a farmer's behalf.
