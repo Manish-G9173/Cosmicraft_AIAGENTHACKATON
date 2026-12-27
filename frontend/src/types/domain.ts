@@ -286,13 +286,30 @@ export interface WeatherResult {
   disclaimer: string;
 }
 
+export interface WorkflowPlanStep {
+  agent: string;
+  title: string;
+  tool: string;
+  reason: string;
+}
+
+export interface ClaimWorkflowRecord {
+  id: string;
+  status: string;
+  step_count: number;
+  created_at: string;
+  shared_context: { plan_source?: "gemini" | "backup" };
+  plan: WorkflowPlanStep[];
+}
+
 export interface WorkflowRunResponse {
   workflow_state_id: string;
   status: string;
   intent: string;
   language: string;
   steps_executed: number;
-  plan: Array<{ agent: string; title: string; tool: string }>;
+  plan_source: "gemini" | "backup";
+  plan: WorkflowPlanStep[];
   missing_count: number;
   summary: string;
 }

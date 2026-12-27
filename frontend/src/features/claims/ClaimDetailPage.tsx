@@ -27,7 +27,7 @@ import {
   ThreeQuestionsBanner,
 } from "@/components/VisualWidgets";
 import { claimApi } from "@/services/claimApi";
-import type { WeatherResult } from "@/types/domain";
+import type { WeatherResult, WorkflowRunResponse } from "@/types/domain";
 
 type TabId = "overview" | "documents" | "timeline" | "policy" | "agents" | "rejection";
 
@@ -44,6 +44,7 @@ export function ClaimDetailPage() {
   );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
+  const [lastWorkflow, setLastWorkflow] = useState<WorkflowRunResponse | null>(null);
   const [weather, setWeather] = useState<WeatherResult | null>(null);
   const [confirmRef, setConfirmRef] = useState("");
   const [docTypeOverride, setDocTypeOverride] = useState("");
@@ -64,6 +65,12 @@ export function ClaimDetailPage() {
     enabled: Boolean(claimId),
   });
 
+  const { data: workflows = [] } = useQuery({
+    queryKey: ["claim-workflows", claimId],
+    queryFn: () => claimApi.listClaimWorkflows(claimId),
+    enabled: Boolean(claimId),
+  });
+
   const { data: rejections = [] } = useQuery({
     queryKey: ["claim-rejections", claimId],
     queryFn: () => claimApi.listRejectionAnalyses(claimId),
@@ -74,6 +81,7 @@ export function ClaimDetailPage() {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["claim", claimId] }),
       qc.invalidateQueries({ queryKey: ["claim-runs", claimId] }),
+      qc.invalidateQueries({ queryKey: ["claim-workflows", claimId] }),
       qc.invalidateQueries({ queryKey: ["claim-rejections", claimId] }),
       qc.invalidateQueries({ queryKey: ["claims"] }),
       qc.invalidateQueries({ queryKey: ["dashboard"] }),
@@ -109,6 +117,7 @@ export function ClaimDetailPage() {
     setNotice(null);
     try {
       const res = await claimApi.runAgentWorkflow(claimId, objective);
+      setLastWorkflow(res);
       setNotice({
         tone: "ok",
         text: `Orchestrator completed ${res.steps_executed} step(s) [${res.status}]. ${res.summary}`,
@@ -223,6 +232,11 @@ export function ClaimDetailPage() {
   const deadlineBadgeText = intelligence.deadline.deadline_date
     ? `${intelligence.deadline.urgency || "DEADLINE"}: ${intelligence.deadline.deadline_date}`
     : "Verify policy deadline";
+  const savedWorkflow = workflows[0];
+  const displayedWorkflow = lastWorkflow ?? (savedWorkflow ? {
+    plan_source: savedWorkflow.shared_context.plan_source === "gemini" ? "gemini" : "backup",
+    plan: savedWorkflow.plan,
+  } : null);
 
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: "overview", label: language === "hi" ? "सारांश व आधिकारिक मार्ग" : "Overview & Official Guide" },
@@ -235,7 +249,6 @@ export function ClaimDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Hero Claim Header */}
       <div className="card-elevated p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="flex items-start gap-4">
@@ -264,8 +277,6 @@ export function ClaimDetailPage() {
               </p>
             </div>
           </div>
-
-          {/* Primary Quick Actions */}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -299,8 +310,6 @@ export function ClaimDetailPage() {
           <LifecycleStepper status={claim.status} language={language} />
         </div>
       </div>
-
-      {/* Signature 3 Questions */}
       <ThreeQuestionsBanner
         language={language}
         whatToDo={
@@ -322,8 +331,6 @@ export function ClaimDetailPage() {
         }
         onNextAction={() => setTab(intelligence.gaps.missing_count > 0 ? "documents" : "overview")}
       />
-
-      {/* Orchestrator Command Bar */}
       <div className="card-elevated flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 lg:flex-row lg:items-center">
         <div className="flex items-center gap-2 text-brand-900 lg:shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white">
@@ -360,8 +367,6 @@ export function ClaimDetailPage() {
           {notice.text}
         </div>
       ) : null}
-
-      {/* Pill Tabs */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => (
           <button
@@ -378,12 +383,9 @@ export function ClaimDetailPage() {
           </button>
         ))}
       </div>
-
-      {/* TAB 1: Overview & Official Guide */}
       {tab === "overview" ? (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
-            {/* Official Reporting Channel */}
             <section className="card-elevated p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">
@@ -405,8 +407,6 @@ export function ClaimDetailPage() {
                 ))}
               </ol>
             </section>
-
-            {/* Draft Intimation Letter */}
             <section className="card-elevated p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">
@@ -424,8 +424,6 @@ export function ClaimDetailPage() {
                 {intimation_letter}
               </pre>
             </section>
-
-            {/* Human Approval Gate */}
             <section className="card-elevated p-5">
               <h2 className="text-base font-bold text-slate-900">Human-in-the-Loop Approval & Official Ref</h2>
               <p className="mt-1 text-xs text-slate-600">
@@ -520,8 +518,6 @@ export function ClaimDetailPage() {
           </div>
         </div>
       ) : null}
-
-      {/* TAB 2: Documents & GPS Metadata */}
       {tab === "documents" ? (
         <div className="space-y-5">
           <div className="card-elevated space-y-4 border-2 border-dashed border-brand-200 bg-brand-50/40 p-5">
@@ -645,8 +641,6 @@ export function ClaimDetailPage() {
           </section>
         </div>
       ) : null}
-
-      {/* TAB 3: Timeline & Weather Verification */}
       {tab === "timeline" ? (
         <div className="grid gap-6 lg:grid-cols-3">
           <section className="card-elevated p-5 lg:col-span-2">
@@ -730,8 +724,6 @@ export function ClaimDetailPage() {
           </div>
         </div>
       ) : null}
-
-      {/* TAB 4: Policy & Deadlines */}
       {tab === "policy" ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="card-elevated p-5">
@@ -774,11 +766,26 @@ export function ClaimDetailPage() {
         </div>
       ) : null}
 
-      {/* TAB 5: AI Agent Logs */}
       {tab === "agents" ? (
         <section className="card-elevated p-5">
           <h2 className="text-base font-bold text-slate-900">Real Persisted Agent Execution Log</h2>
           <p className="mt-1 text-xs text-slate-600">Every Orchestrator step, selected agent, controlled tool call, and result stored in DB.</p>
+          {displayedWorkflow ? (
+            <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-4">
+              <span className="rounded-md bg-brand-700 px-2 py-1 text-[10px] font-bold uppercase text-white">
+                {displayedWorkflow.plan_source === "gemini" ? "Planned by Gemini" : "Backup plan"}
+              </span>
+              <ol className="mt-3 space-y-2">
+                {displayedWorkflow.plan.map((step, index) => (
+                  <li key={`${step.tool}-${index}`} className="rounded-lg bg-white p-3 text-xs">
+                    <div className="font-semibold text-slate-900">{index + 1}. {step.title}</div>
+                    <div className="mt-1 text-slate-600">{step.agent} agent · <code>{step.tool}()</code></div>
+                    <p className="mt-1 text-slate-700">{step.reason || "No reason recorded for this plan step."}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
           <ol className="mt-4 space-y-3 border-l-2 border-brand-200 pl-5">
             {agentRuns.map((run) => (
               <li key={run.id} className="relative rounded-xl border border-stone-200 bg-[#fafaf6] p-4 text-xs">
@@ -810,8 +817,6 @@ export function ClaimDetailPage() {
           </ol>
         </section>
       ) : null}
-
-      {/* TAB 6: Rejection & Appeal */}
       {tab === "rejection" ? (
         <div className="space-y-5">
           <div className="card-elevated flex flex-wrap items-center justify-between gap-4 p-5">

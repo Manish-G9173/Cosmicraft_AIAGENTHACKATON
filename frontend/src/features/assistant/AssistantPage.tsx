@@ -5,12 +5,14 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
 import { useVoiceInput } from "@/hooks/useVoice";
 import { claimApi } from "@/services/claimApi";
+import type { WorkflowRunResponse } from "@/types/domain";
 
 interface Message {
   role: "user" | "assistant";
   text: string;
   meta?: string;
   claimId?: string | null;
+  workflow?: WorkflowRunResponse | null;
 }
 
 const QUICK_PROMPTS_HI = [
@@ -56,7 +58,7 @@ export function AssistantPage() {
             language === "hi"
               ? "नमस्ते! मैं ClaimSaathi AI सहायक हूँ। आप बोलकर या लिखकर अपनी फसल के नुकसान, पॉलिसी, समय-सीमा, या दस्तावेज़ों के बारे में पूछ सकते हैं।"
               : "Hello! I am ClaimSaathi AI Assistant. Speak or type in Hindi or English — I will guide what to do, what is missing, and trigger the multi-agent workflow.",
-          meta: "Gemini Multi-Agent Ready",
+          meta: "Gemini Tool Planner Ready",
         },
       ]);
     }
@@ -88,6 +90,7 @@ export function AssistantPage() {
             ? `Orchestrator (${res.workflow?.steps_executed ?? 0} tool steps)`
             : res.provider,
           claimId: res.workflow_triggered ? targetClaim : null,
+          workflow: res.workflow_triggered ? res.workflow : null,
         },
       ]);
     } catch (err: unknown) {
@@ -128,7 +131,7 @@ export function AssistantPage() {
               {language === "hi" ? "ClaimSaathi AI सहायक" : "ClaimSaathi AI Assistant"}
             </h1>
             <p className="text-xs text-emerald-100/85">
-              Persistent history · Gemini + 7-Agent Orchestrator · Voice Ready
+              Persistent history · Gemini-Planned Tool Workflow · Voice Ready
             </p>
           </div>
         </div>
@@ -146,8 +149,6 @@ export function AssistantPage() {
           ))}
         </select>
       </div>
-
-      {/* Quick Chips */}
       <div className="flex flex-wrap gap-2 border-b border-stone-100 bg-[#fafaf6] px-4 py-2.5">
         {prompts.map((q) => (
           <button
@@ -174,6 +175,22 @@ export function AssistantPage() {
               }`}
             >
               <p className="whitespace-pre-wrap">{m.text}</p>
+              {m.workflow ? (
+                <div className="mt-3 rounded-xl border border-brand-200 bg-white p-3 text-xs">
+                  <span className="rounded-md bg-brand-700 px-2 py-1 text-[10px] font-bold uppercase text-white">
+                    {m.workflow.plan_source === "gemini" ? "Planned by Gemini" : "Backup plan"}
+                  </span>
+                  <ol className="mt-3 space-y-2">
+                    {m.workflow.plan.map((step, stepIndex) => (
+                      <li key={`${step.tool}-${stepIndex}`} className="rounded-lg bg-stone-50 p-2.5">
+                        <div className="font-semibold text-slate-900">{stepIndex + 1}. {step.title}</div>
+                        <div className="mt-1 text-slate-600">{step.agent} agent · <code>{step.tool}()</code></div>
+                        <p className="mt-1 text-slate-700">{step.reason}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
               {m.role === "assistant" ? (
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                   {m.meta ? <span className="font-semibold text-brand-800">{m.meta}</span> : null}

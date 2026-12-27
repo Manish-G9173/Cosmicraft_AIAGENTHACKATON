@@ -1,23 +1,16 @@
-"""ClaimSaathi Multi-Agent Orchestrator Engine.
-
-Executes the controlled loop:
-OBSERVE -> UNDERSTAND -> PLAN -> SELECT AGENT -> SELECT TOOL -> EXECUTE -> VALIDATE
--> UPDATE STATE -> REASSESS -> COMPLETE
-
-Uses Gemini (via AIProviderFactory) for goal understanding, policy explanation,
-and synthesis, backed by deterministic Python tools for factual verification.
-"""
+"""Plan and execute bounded claim workflows using validated tools."""
 
 import logging
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
+from app.ai.agents.planner import REQUIRED_STEPS, build_gemini_plan
 from app.ai.providers.base import AIProviderError
 from app.ai.providers.factory import AIProviderFactory
-from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
+from app.ai.tools.registry import TOOL_SPECS, ToolContext, ToolExecutionError, execute_tool
 from app.core.config import Settings
-from app.core.db import from_json, new_id, now_iso, row_to_dict, to_json
+from app.core.db import new_id, now_iso, row_to_dict, to_json
 from app.integrations.document_parser import fence_untrusted_document_text
 from app.intelligence.engine import (
     compute_readiness_score,
@@ -28,7 +21,7 @@ from app.intelligence.engine import (
 logger = logging.getLogger(__name__)
 
 
-def _understand_intent(objective: str, claim_status: str) -> dict[str, Any]:
+def _detect_language(objective: str) -> str:
     text = objective.lower()
     is_hindi = any("\u0900" <= ch <= "\u097f" for ch in objective) or any(
         w in text
@@ -37,19 +30,69 @@ def _understand_intent(objective: str, claim_status: str) -> dict[str, Any]:
             "kharab", "barbad", "tabah", "ole", "sukha", "gehu", "gehun", "dhan", "chawal", "dava",
         ]
     )
-    if claim_status == "REJECTED" or any(w in text for w in ["reject", "appeal", "grievance", "repudiat", "अस्वीकृत", "अपील"]):
-        intent = "REJECTION_APPEAL"
-    elif any(w in text for w in ["deadline", "remind", "track", "status", "समय", "तारीख", "मॉनिटर"]):
+    return "hi" if is_hindi else "en"
+
+
+def _understand_backup_request(objective: str) -> dict[str, Any]:
+    text = objective.lower()
+    if any(word in text for word in ("deadline", "remind", "track", "status", "samay", "tarikh")):
         intent = "MONITORING"
-    elif any(w in text for w in ["policy", "clause", "cover", "exclusion", "पॉलिसी", "शर्त"]):
+    elif any(word in text for word in ("policy", "clause", "cover", "exclusion")):
         intent = "POLICY_ANALYSIS"
+    elif any(word in text for word in (
+        "appeal", "grievance", "challenge", "reconsider", "rejection reason", "review rejection", "repudiat"
+    )):
+        intent = "REJECTION_APPEAL"
     else:
         intent = "PREPARE_CLAIM"
-    return {"intent": intent, "language": "hi" if is_hindi else "en", "objective": objective}
+    return {"intent": intent, "language": _detect_language(objective), "objective": objective}
 
 
-def _build_dynamic_plan(intent: str, claim: dict[str, Any], docs: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Build a dynamic task plan tailored to current claim state and user objective."""
+def _finalize_backup_plan(plan: list[dict[str, str]], max_steps: int) -> list[dict[str, str]]:
+    backup_reasons = {
+        "get_claim_details": "Load claim, farm, and policy facts for the requested work.",
+        "analyze_policy": "Review policy terms that affect the farmer's request.",
+        "extract_evidence": "Extract structured facts from uploaded claim documents.",
+        "compare_claim_facts": "Compare the claim details with policy and farm records.",
+        "detect_missing_evidence": "Identify required evidence that is not present.",
+        "detect_contradictions": "Check claim facts for inconsistencies.",
+        "verify_claim_requirements": "Calculate eligibility findings and evidence readiness.",
+        "calculate_deadline": "Calculate the policy deadline and determine whether it is overdue.",
+        "generate_claim_draft": "Prepare a structured draft for farmer review.",
+    }
+    for step in plan:
+        step["reason"] = backup_reasons.get(
+            step["tool"], "Run this check to support the farmer's request."
+        )
+    planned_tools = {step["tool"] for step in plan}
+    for tool, reason in REQUIRED_STEPS.items():
+        if tool not in planned_tools:
+            agent = "evidence" if tool == "detect_missing_evidence" else "monitoring"
+            plan.append({
+                "agent": agent,
+                "title": TOOL_SPECS[tool].description,
+                "tool": tool,
+                "reason": reason,
+            })
+    budget = max(2, max_steps)
+    while len(plan) > budget:
+        removable = next(
+            (index for index in range(len(plan) - 1, -1, -1)
+             if plan[index]["tool"] not in REQUIRED_STEPS),
+            None,
+        )
+        if removable is None:
+            break
+        plan.pop(removable)
+    return plan
+
+
+def _build_dynamic_plan(
+    intent: str,
+    claim: dict[str, Any],
+    docs: list[dict[str, Any]],
+    max_steps: int,
+) -> list[dict[str, str]]:
     plan: list[dict[str, str]] = [
         {"agent": "orchestrator", "title": "Retrieve farmer profile & claim context", "tool": "get_claim_details"},
     ]
@@ -59,14 +102,14 @@ def _build_dynamic_plan(intent: str, claim: dict[str, Any], docs: list[dict[str,
             {"agent": "evidence", "title": "Check missing or contradicted supporting evidence", "tool": "detect_contradictions"},
             {"agent": "monitoring", "title": "Check applicable grievance/appeal reminders", "tool": "calculate_deadline"},
         ])
-        return plan
+        return _finalize_backup_plan(plan, max_steps)
 
     if intent == "MONITORING":
         plan.extend([
             {"agent": "monitoring", "title": "Calculate policy notification deadline", "tool": "calculate_deadline"},
             {"agent": "orchestrator", "title": "Detect outstanding missing evidence tasks", "tool": "detect_missing_evidence"},
         ])
-        return plan
+        return _finalize_backup_plan(plan, max_steps)
 
     if claim.get("policy_id"):
         plan.append({"agent": "policy", "title": "Analyze linked insurance policy clauses & deadlines", "tool": "analyze_policy"})
@@ -79,7 +122,16 @@ def _build_dynamic_plan(intent: str, claim: dict[str, Any], docs: list[dict[str,
         {"agent": "monitoring", "title": "Calculate policy deadline & schedule reminder", "tool": "calculate_deadline"},
         {"agent": "claim", "title": "Prepare structured claim application draft", "tool": "generate_claim_draft"},
     ])
-    return plan
+    return _finalize_backup_plan(plan, max_steps)
+
+
+def _redact_gemini_error(error: Exception, settings: Settings) -> str:
+    reason = str(error)
+    if settings.gemini_api_key:
+        key = settings.gemini_api_key.get_secret_value()
+        if key:
+            reason = reason.replace(key, "[REDACTED]")
+    return reason[:400]
 
 
 def run_orchestrator_workflow(
@@ -104,33 +156,68 @@ def run_orchestrator_workflow(
         ).fetchall()
     ]
     ai_factory = AIProviderFactory(settings)
-    understanding = _understand_intent(objective, claim["status"])
-    plan = _build_dynamic_plan(understanding["intent"], claim, docs)
-
-    claim_assessment = None
-    if understanding["intent"] == "REJECTION_APPEAL":
-        farm = (
-            row_to_dict(conn.execute("SELECT * FROM farms WHERE id = ?", (claim["farm_id"],)).fetchone())
-            if claim.get("farm_id")
-            else None
+    max_steps = max(2, settings.agent_max_steps)
+    language = _detect_language(objective)
+    farm = (
+        row_to_dict(conn.execute("SELECT * FROM farms WHERE id = ?", (claim["farm_id"],)).fetchone())
+        if claim.get("farm_id")
+        else None
+    )
+    policy = (
+        row_to_dict(conn.execute("SELECT * FROM policies WHERE id = ?", (claim["policy_id"],)).fetchone())
+        if claim.get("policy_id")
+        else None
+    )
+    evidence_items = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM evidence_items WHERE claim_id = ?", (claim_id,)
+        ).fetchall()
+    ]
+    gaps = detect_evidence_gaps(docs, evidence_items, claim, policy)
+    contradictions = detect_contradictions(claim, farm, policy, evidence_items)
+    claim_assessment = {
+        "gaps": gaps,
+        "readiness": compute_readiness_score(gaps, contradictions, evidence_items),
+    }
+    claim_state = {
+        "status": claim.get("status"),
+        "crop": claim.get("crop_name"),
+        "damage_cause": claim.get("damage_cause"),
+        "damage_date": claim.get("damage_date"),
+        "reported_date": claim.get("reported_date"),
+        "loss_category": claim.get("loss_category"),
+        "affected_area_hectares": claim.get("affected_area_hectares"),
+        "farm": {
+            "state": farm.get("state"),
+            "district": farm.get("district"),
+            "area_hectares": farm.get("area_hectares"),
+        } if farm else None,
+        "policy": {
+            "scheme_name": policy.get("scheme_name"),
+            "crop_name": policy.get("crop_name"),
+            "coverage_start_date": policy.get("coverage_start_date"),
+            "coverage_end_date": policy.get("coverage_end_date"),
+            "intimation_window_hours": policy.get("intimation_window_hours"),
+        } if policy else None,
+        "document_types": sorted({doc.get("document_type", "UNKNOWN") for doc in docs}),
+        "missing_evidence": [item["label"] for item in gaps["missing_items"]],
+        "readiness_score": claim_assessment["readiness"]["readiness_score"],
+    }
+    plan_source = "gemini"
+    try:
+        intent, plan = build_gemini_plan(settings, objective, claim_state, max_steps)
+        understanding = {"intent": intent, "language": language, "objective": objective}
+    except Exception as exc:
+        plan_source = "backup"
+        logger.warning(
+            "Gemini planner failed; using fixed backup plan: %s",
+            _redact_gemini_error(exc, settings),
         )
-        policy = (
-            row_to_dict(conn.execute("SELECT * FROM policies WHERE id = ?", (claim["policy_id"],)).fetchone())
-            if claim.get("policy_id")
-            else None
+        understanding = _understand_backup_request(objective)
+        plan = _build_dynamic_plan(
+            understanding["intent"], claim, docs, max_steps
         )
-        evidence_items = [
-            dict(row)
-            for row in conn.execute(
-                "SELECT * FROM evidence_items WHERE claim_id = ?", (claim_id,)
-            ).fetchall()
-        ]
-        gaps = detect_evidence_gaps(docs, evidence_items, claim, policy)
-        contradictions = detect_contradictions(claim, farm, policy, evidence_items)
-        claim_assessment = {
-            "gaps": gaps,
-            "readiness": compute_readiness_score(gaps, contradictions, evidence_items),
-        }
 
     wf_id = new_id()
     now = now_iso()
@@ -141,7 +228,7 @@ def run_orchestrator_workflow(
           shared_context, plan, created_at, updated_at
         ) VALUES (?, ?, ?, 'PLAN', 'ACTIVE', 0, ?, ?, ?, ?, ?)
         """,
-        (wf_id, claim_id, objective, settings.agent_max_steps, to_json({"understanding": understanding}), to_json(plan), now, now),
+        (wf_id, claim_id, objective, max_steps, to_json({"understanding": understanding}), to_json(plan), now, now),
     )
 
     task_ids: list[str] = []
@@ -160,15 +247,17 @@ def run_orchestrator_workflow(
         task_ids.append(tid)
         prev_tid = tid
 
-    shared_results: dict[str, Any] = {"understanding": understanding}
-    if claim_assessment:
-        shared_results["claim_assessment"] = claim_assessment
+    shared_results: dict[str, Any] = {
+        "understanding": understanding,
+        "claim_assessment": claim_assessment,
+        "plan_source": plan_source,
+    }
     step_count = 0
     final_status = "COMPLETED"
     missing_items: list[dict[str, Any]] = []
 
     for tid, step in zip(task_ids, plan):
-        if step_count >= settings.agent_max_steps:
+        if step_count >= max_steps:
             final_status = "FAILED"
             conn.execute(
                 "UPDATE workflow_states SET status = 'FAILED', last_error = ?, updated_at = ? WHERE id = ?",
@@ -194,8 +283,6 @@ def run_orchestrator_workflow(
             agent_name=agent_name,
             settings=settings,
             ai_factory=ai_factory,
-            # Avoid holding SQLite write locks during redundant mid-loop LLM calls;
-            # final Hindi/English synthesis runs once after committing all DB writes.
             use_llm=False,
         )
 
@@ -207,8 +294,7 @@ def run_orchestrator_workflow(
                 (to_json(result), now_iso(), tid),
             )
 
-            # Adaptive observation: create concrete farmer tasks when evidence is missing
-            if tool_name == "detect_missing_evidence":
+            if tool_name == "detect_missing_evidence" and understanding["intent"] == "PREPARE_CLAIM":
                 missing_items = result.get("missing_items", [])
                 for gap in missing_items[:4]:
                     execute_tool(
@@ -222,7 +308,6 @@ def run_orchestrator_workflow(
                         input_summary=f"Auto-created task from missing evidence: {gap['requirement']}",
                     )
 
-            # Adaptive reminder creation when deadline is known
             if tool_name == "calculate_deadline" and result.get("deadline_date"):
                 mon_ctx = ToolContext(
                     conn=conn, farmer_id=farmer_id, claim_id=claim_id,
@@ -241,24 +326,6 @@ def run_orchestrator_workflow(
                     input_summary="Schedule deadline reminder based on policy window.",
                 )
 
-            # Adaptive claim lifecycle recommendation (backend-enforced!)
-            if tool_name == "verify_claim_requirements":
-                orch_ctx = ToolContext(
-                    conn=conn, farmer_id=farmer_id, claim_id=claim_id,
-                    workflow_state_id=wf_id, agent_task_id=tid, agent_name="orchestrator",
-                    settings=settings, ai_factory=ai_factory,
-                )
-                target = "ACTION_REQUIRED" if missing_items else "READY_FOR_REVIEW"
-                execute_tool(
-                    orch_ctx,
-                    "update_claim_status",
-                    {
-                        "target_status": target,
-                        "reason": f"Orchestrator reassessment: {len(missing_items)} missing item(s).",
-                    },
-                    input_summary=f"Request backend-validated transition to {target}.",
-                )
-
         except ToolExecutionError as exc:
             conn.execute(
                 "UPDATE agent_tasks SET status = 'FAILED', error_message = ?, updated_at = ? WHERE id = ?",
@@ -266,12 +333,59 @@ def run_orchestrator_workflow(
             )
             shared_results[f"{agent_name}.{tool_name}.error"] = str(exc)
 
-    if missing_items and understanding["intent"] == "PREPARE_CLAIM":
+    latest_evidence = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM evidence_items WHERE claim_id = ?", (claim_id,)
+        ).fetchall()
+    ]
+    latest_gaps = detect_evidence_gaps(docs, latest_evidence, claim, policy)
+    latest_contradictions = detect_contradictions(claim, farm, policy, latest_evidence)
+    claim_assessment = {
+        "gaps": latest_gaps,
+        "readiness": compute_readiness_score(latest_gaps, latest_contradictions, latest_evidence),
+    }
+    shared_results["claim_assessment"] = claim_assessment
+    effective_missing_items = latest_gaps["missing_items"]
+    if (
+        "verify_claim_requirements" in {step["tool"] for step in plan}
+        and "eligibility.verify_claim_requirements" in shared_results
+        and understanding["intent"] == "PREPARE_CLAIM"
+        and claim.get("status") != "REJECTED"
+    ):
+        verify_task_id = next(
+            task_id
+            for task_id, step in zip(task_ids, plan)
+            if step["tool"] == "verify_claim_requirements"
+        )
+        orch_ctx = ToolContext(
+            conn=conn,
+            farmer_id=farmer_id,
+            claim_id=claim_id,
+            workflow_state_id=wf_id,
+            agent_task_id=verify_task_id,
+            agent_name="orchestrator",
+            settings=settings,
+            ai_factory=ai_factory,
+        )
+        target = "ACTION_REQUIRED" if effective_missing_items else "READY_FOR_REVIEW"
+        try:
+            execute_tool(
+                orch_ctx,
+                "update_claim_status",
+                {
+                    "target_status": target,
+                    "reason": f"Orchestrator reassessment: {len(effective_missing_items)} missing item(s).",
+                },
+                input_summary=f"Request backend-validated transition to {target}.",
+            )
+        except ToolExecutionError as exc:
+            shared_results["orchestrator.update_claim_status.error"] = str(exc)
+    if effective_missing_items and understanding["intent"] == "PREPARE_CLAIM":
         final_status = "WAITING_FOR_USER"
-    elif understanding["intent"] == "PREPARE_CLAIM" and not missing_items:
+    elif understanding["intent"] == "PREPARE_CLAIM" and not effective_missing_items:
         final_status = "WAITING_FOR_APPROVAL"
 
-    # Persist all DB updates and release SQLite write lock BEFORE calling Gemini over network!
     conn.execute(
         """
         UPDATE workflow_states
@@ -282,8 +396,9 @@ def run_orchestrator_workflow(
     )
     conn.commit()
 
-    # Synthesize final farmer-friendly summary via Gemini when available (no open DB lock!)
-    summary_text = _synthesize_summary(ai_factory, objective, understanding, shared_results, missing_items)
+    summary_text = _synthesize_summary(
+        understanding, shared_results, effective_missing_items, plan_source
+    )
     shared_results["final_summary"] = summary_text
 
     conn.execute(
@@ -303,62 +418,30 @@ def run_orchestrator_workflow(
         "language": understanding["language"],
         "steps_executed": step_count,
         "plan": plan,
-        "missing_count": len(missing_items),
+        "plan_source": plan_source,
+        "missing_count": len(effective_missing_items),
         "summary": summary_text,
     }
 
 
 def _synthesize_summary(
-    ai_factory: AIProviderFactory,
-    objective: str,
     understanding: dict[str, Any],
     results: dict[str, Any],
     missing_items: list[dict[str, Any]],
+    plan_source: str,
 ) -> str:
-    lang_note = (
-        "Respond in simple, clear Hindi (Devanagari) with key English terms where helpful."
-        if understanding["language"] == "hi"
-        else "Respond in clear, simple English."
-    )
     elig = (results.get("eligibility.verify_claim_requirements") or {}).get("eligibility", {})
-    assessment = results.get("eligibility.verify_claim_requirements") or results.get("claim_assessment") or {}
+    assessment = results.get("claim_assessment") or results.get("eligibility.verify_claim_requirements") or {}
     readiness = assessment.get("readiness", {})
     gaps = assessment.get("gaps", {})
     if not missing_items:
         missing_items = gaps.get("missing_items", [])
     missing_labels = [m["label"] for m in missing_items]
-    deadline_info = results.get("monitoring.calculate_deadline") or {}
-
-    fallback_notice = ""
-    if ai_factory.gemini.is_configured():
-        failure_reason = None
-        prompt = (
-            f"You are ClaimSaathi's Orchestrator Agent summarizing a completed multi-agent run for an Indian farmer. "
-            f"{lang_note} Keep it concise (5-6 lines). Never guarantee claim approval.\n\n"
-            f"Farmer goal: {objective}\n"
-            f"Intent: {understanding['intent']}\n"
-            f"Readiness score (completeness only): {readiness.get('readiness_score', 'N/A')}%\n"
-            f"Eligibility finding: {elig.get('outcome', 'N/A')}\n"
-            f"Missing documents: {', '.join(missing_labels) or 'None'}\n"
-            f"Deadline info: {deadline_info.get('summary', 'Unspecified')}\n"
-        )
-        try:
-            resp = ai_factory.generate(prompt, requires_complex_reasoning=True)
-            if resp.text:
-                return resp.text
-            failure_reason = "Gemini returned an empty summary."
-        except AIProviderError as exc:
-            failure_reason = str(exc)
-
-        gemini_key = (
-            ai_factory.settings.gemini_api_key.get_secret_value()
-            if ai_factory.settings.gemini_api_key
-            else ""
-        )
-        if gemini_key:
-            failure_reason = failure_reason.replace(gemini_key, "[REDACTED]")
-        logger.warning("Gemini summary failed; using rule-based summary: %s", failure_reason)
-        fallback_notice = "AI summary unavailable, showing rule-based summary. "
+    fallback_notice = (
+        "AI summary unavailable, showing rule-based summary. "
+        if plan_source == "backup"
+        else ""
+    )
 
     if understanding["language"] == "hi":
         miss_txt = ", ".join(missing_labels) if missing_labels else "कोई नहीं"
@@ -398,8 +481,6 @@ def run_rejection_analysis(
     rej_docs = [d for d in docs if d["document_type"] == "REJECTION_LETTER"]
     rej_doc = rej_docs[0] if rej_docs else None
     rej_text = rej_doc.get("extracted_text", "") if rej_doc else (claim.get("description") or "")
-
-    # Extract factual inconsistencies deterministically
     reasons: list[str] = []
     clauses: list[str] = []
     inconsistencies: list[str] = []
@@ -414,8 +495,6 @@ def run_rejection_analysis(
             clauses.append(clean)
         if "photo" in low or "insufficient" in low:
             missing_ev.append("Upload timestamped field-level damage photographs to address insurer objection.")
-
-    # Check intimation date contradiction vs 72-hour policy window!
     dmg = claim.get("damage_date")
     rep = claim.get("reported_date")
     if dmg and rep and "72" in rej_text:
@@ -464,7 +543,7 @@ def run_rejection_analysis(
             + "\n\nSupporting evidence to attach:\n"
             + "\n".join(f"- {m}" for m in (missing_ev or ["Original intimation docket and policy schedule."]))
             + "\n\nNote: This draft is prepared for farmer review only and does not guarantee appeal success.\n"
-            f"Sincerely,\n[Farmer Name]"
+            "Sincerely,\n[Farmer Name]"
         )
 
     grievance_draft = (
@@ -489,8 +568,6 @@ def run_rejection_analysis(
             to_json(missing_ev), grievance_draft, appeal_draft, now, now,
         ),
     )
-
-    # Also record an immutable agent_runs entry!
     conn.execute(
         """
         INSERT INTO agent_runs (

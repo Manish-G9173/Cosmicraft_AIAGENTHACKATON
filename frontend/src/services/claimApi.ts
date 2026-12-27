@@ -5,6 +5,7 @@ import type {
   Claim,
   ClaimDetailResponse,
   ClaimTask,
+  ClaimWorkflowRecord,
   DashboardSummary,
   Farm,
   Policy,
@@ -156,6 +157,10 @@ export const claimApi = {
   },
   async listAgentRuns(claimId: string) {
     const res = await apiClient.get<AgentRun[]>(`/claims/${claimId}/agent-runs`);
+    return res.data;
+  },
+  async listClaimWorkflows(claimId: string) {
+    const res = await apiClient.get<ClaimWorkflowRecord[]>(`/claims/${claimId}/workflow`);
     return res.data;
   },
   async listRecentAgentRuns() {

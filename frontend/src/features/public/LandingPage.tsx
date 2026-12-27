@@ -38,8 +38,8 @@ export function LandingPage() {
     {
       icon: Bot,
       color: "bg-emerald-100 text-brand-800",
-      title: "7 Coordinated AI Agents",
-      desc: "Orchestrator plans tasks and delegates to Policy, Evidence, Eligibility, Claim, Monitoring & Rejection agents.",
+      title: "Gemini-Planned Claim Workflow",
+      desc: "Gemini selects approved tools for the farmer's request. Python validates the plan and runs required evidence and deadline checks.",
     },
     {
       icon: Clock,
@@ -122,12 +122,11 @@ export function LandingPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-        {/* Hero Split */}
         <section className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3.5 py-1 text-xs font-bold text-brand-800">
               <Mic className="h-3.5 w-3.5" />
-              Voice + Hindi & English · Gemini Multi-Agent AI
+              Voice + Hindi & English · Gemini-Planned Claim Tools
             </span>
 
             <h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl">
@@ -168,8 +167,6 @@ export function LandingPage() {
               Demo includes synthetic wheat rainfall & rejection cases clearly labeled for testing.
             </p>
           </div>
-
-          {/* 3-Question Preview Card */}
           <div className="lg:col-span-5">
             <div className="rounded-3xl bg-gradient-to-br from-brand-900 via-[#0e4e30] to-[#0a3c28] p-6 text-white shadow-2xl shadow-brand-950/20">
               <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
@@ -212,8 +209,6 @@ export function LandingPage() {
             </div>
           </div>
         </section>
-
-        {/* Feature Grid */}
         <section className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {features.map((f) => (
             <article key={f.title} className="card-elevated p-6 transition hover:-translate-y-0.5">

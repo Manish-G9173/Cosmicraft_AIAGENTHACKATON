@@ -1,10 +1,14 @@
-"""End-to-end tests for Auth, Claims lifecycle, Tool permissions, Intelligence, and Multi-Agent engine."""
+"""Integration tests for authentication, claims, tools, and planning."""
 
+import json
 import logging
 
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app.ai.agents import engine as orchestrator_engine
+from app.ai.agents import planner
 from app.ai.providers.base import AIProviderError
 from app.ai.providers.factory import AIProviderFactory
 from app.ai.tools.registry import ToolContext, ToolExecutionError, execute_tool
@@ -39,8 +43,6 @@ def test_unauthenticated_access_blocked(client: TestClient) -> None:
 
 def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
     headers = _register_and_auth(client)
-
-    # Create farm
     farm = client.post(
         "/api/v1/farms",
         headers=headers,
@@ -54,8 +56,6 @@ def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
     )
     assert farm.status_code == 201
     farm_id = farm.json()["id"]
-
-    # Create policy
     policy = client.post(
         "/api/v1/policies",
         headers=headers,
@@ -72,8 +72,6 @@ def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
     )
     assert policy.status_code == 201
     policy_id = policy.json()["id"]
-
-    # Create claim
     claim = client.post(
         "/api/v1/claims",
         headers=headers,
@@ -89,8 +87,6 @@ def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
     )
     assert claim.status_code == 201
     claim_id = claim.json()["id"]
-
-    # Reject invalid file upload (magic byte check)
     bad_upload = client.post(
         "/api/v1/documents/upload",
         headers=headers,
@@ -98,8 +94,6 @@ def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
         files={"file": ("evil.pdf", b"NOT_A_REAL_PDF", "application/pdf")},
     )
     assert bad_upload.status_code == 400
-
-    # Run autonomous Orchestrator workflow in Hindi!
     run = client.post(
         "/api/v1/agents/run",
         headers=headers,
@@ -115,26 +109,18 @@ def test_full_farmer_claim_and_agent_workflow(client: TestClient) -> None:
     assert run_data["steps_executed"] >= 5
     assert run_data["missing_count"] > 0
     assert run_data["status"] == "WAITING_FOR_USER"
-
-    # Verify persistent agent_runs log recorded real tool executions
     runs = client.get(f"/api/v1/claims/{claim_id}/agent-runs", headers=headers)
     assert runs.status_code == 200
     assert len(runs.json()) >= 5
-
-    # Verify claim draft generated & human approval required
     detail = client.get(f"/api/v1/claims/{claim_id}", headers=headers).json()
     assert detail["claim"]["claim_draft"] is not None
     assert len(detail["tasks"]) > 0
-
-    # Cannot jump directly to SUBMITTED without confirmation_ref!
     bad_submit = client.post(
         f"/api/v1/claims/{claim_id}/transition",
         headers=headers,
         json={"target_status": "SUBMITTED"},
     )
     assert bad_submit.status_code == 400
-
-    # Explicit farmer approval transitions cleanly
     approved = client.post(f"/api/v1/claims/{claim_id}/approve", headers=headers)
     assert approved.status_code == 200
     assert approved.json()["status"] == "APPROVED_BY_FARMER"
@@ -152,7 +138,6 @@ def test_cross_farmer_isolation(client: TestClient) -> None:
 
 
 def test_tool_registry_blocks_unauthorized_agent_and_ai_submission(test_settings: Settings) -> None:
-    # Seed minimal farmer & claim directly
     client = TestClient(__import__("app.main", fromlist=["create_app"]).create_app(test_settings))
     with client:
         h = _register_and_auth(client, "tooltest@example.com")
@@ -174,14 +159,11 @@ def test_tool_registry_blocks_unauthorized_agent_and_ai_submission(test_settings
                 settings=test_settings,
                 ai_factory=AIProviderFactory(test_settings),
             )
-            # Monitoring agent cannot call generate_claim_draft
             try:
                 execute_tool(ctx, "generate_claim_draft", {}, input_summary="Unauthorized attempt")
                 raise AssertionError("Expected ToolExecutionError")
             except ToolExecutionError:
                 pass
-
-            # Orchestrator cannot transition directly to SUBMITTED
             orch_ctx = ToolContext(
                 conn=conn,
                 farmer_id=me["id"],
@@ -281,7 +263,7 @@ def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
     def fail_gemini(*args, **kwargs):
         raise AIProviderError(f"upstream rejected key {test_key}: temporary outage")
 
-    monkeypatch.setattr(AIProviderFactory, "generate", fail_gemini)
+    monkeypatch.setattr(orchestrator_engine, "build_gemini_plan", fail_gemini)
     with caplog.at_level(logging.WARNING, logger="app.ai.agents.engine"):
         response = client.post(
             "/api/v1/agents/run",
@@ -290,7 +272,10 @@ def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
         )
 
     assert response.status_code == 200, response.text
-    summary = response.json()["summary"]
+    workflow = response.json()
+    assert workflow["plan_source"] == "backup"
+    assert all(step["reason"] for step in workflow["plan"])
+    summary = workflow["summary"]
     assert summary.startswith("AI summary unavailable, showing rule-based summary.")
     assert f"Readiness score: {expected_readiness}%" in summary
     assert "Missing items: None" not in summary
@@ -298,3 +283,86 @@ def test_rejected_claim_summary_uses_live_readiness_and_logs_ai_fallback(
         assert label in summary
     assert "upstream rejected key [REDACTED]: temporary outage" in caplog.text
     assert test_key not in caplog.text
+
+
+def test_gemini_plan_follows_rejected_claim_request_and_adds_required_checks(
+    client: TestClient,
+    test_settings: Settings,
+    monkeypatch,
+) -> None:
+    auth = _register_and_auth(client, "rejected-deadline@example.com")
+    policy = client.post(
+        "/api/v1/policies",
+        headers=auth,
+        json={
+            "policy_number": "POL-REJECTED-DEADLINE",
+            "scheme_name": "PMFBY Test Policy",
+            "crop_name": "Wheat",
+            "state": "Haryana",
+            "district": "Karnal",
+            "coverage_start_date": "2026-01-01",
+            "coverage_end_date": "2026-12-31",
+        },
+    )
+    assert policy.status_code == 201, policy.text
+    claim = client.post(
+        "/api/v1/claims",
+        headers=auth,
+        json={
+            "policy_id": policy.json()["id"],
+            "crop_name": "Wheat",
+            "damage_cause": "Hailstorm",
+            "damage_date": "2026-12-01",
+            "affected_area_hectares": 2.0,
+        },
+    )
+    assert claim.status_code == 201, claim.text
+    claim_id = claim.json()["id"]
+    with db_session(test_settings.db_path) as conn:
+        conn.execute("UPDATE claims SET status = 'REJECTED' WHERE id = ?", (claim_id,))
+        conn.commit()
+
+    observed = {}
+
+    def request_plan(settings, farmer_request, claim_state, max_steps):
+        observed["request"] = farmer_request
+        observed["status"] = claim_state["status"]
+        return json.dumps({
+            "intent": "MONITORING",
+            "steps": [
+                {
+                    "tool": "calculate_deadline",
+                    "reason": "The farmer asked when the loss must be reported.",
+                }
+            ],
+        })
+
+    monkeypatch.setattr(planner, "_request_plan", request_plan)
+    response = client.post(
+        "/api/v1/agents/run",
+        headers=auth,
+        json={"claim_id": claim_id, "objective": "When is the reporting deadline?"},
+    )
+
+    assert response.status_code == 200, response.text
+    workflow = response.json()
+    assert observed == {
+        "request": "When is the reporting deadline?",
+        "status": "REJECTED",
+    }
+    assert workflow["plan_source"] == "gemini"
+    assert workflow["intent"] == "MONITORING"
+    tools = [step["tool"] for step in workflow["plan"]]
+    assert tools == ["calculate_deadline", "detect_missing_evidence"]
+    assert workflow["plan"][0]["reason"] == "The farmer asked when the loss must be reported."
+    assert all(step["reason"] for step in workflow["plan"])
+    assert "compare_claim_facts" not in tools
+
+
+def test_gemini_plan_validation_rejects_tools_outside_allow_list() -> None:
+    raw_plan = json.dumps({
+        "intent": "MONITORING",
+        "steps": [{"tool": "update_claim_status", "reason": "Change the claim status."}],
+    })
+    with pytest.raises(ValueError, match="outside the allow-list"):
+        planner._validated_plan(raw_plan, max_steps=12)
