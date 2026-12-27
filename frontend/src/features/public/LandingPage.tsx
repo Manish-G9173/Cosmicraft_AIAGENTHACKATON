@@ -137,6 +137,7 @@ export function LandingPage() {
   const [spotlightEnabled, setSpotlightEnabled] = useState(false);
   const [spotlightVisible, setSpotlightVisible] = useState(false);
   const [spotlightPosition, setSpotlightPosition] = useState<{ x: number; y: number } | null>(null);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const content = copy[language];
 
   useEffect(() => {
@@ -159,6 +160,62 @@ export function LandingPage() {
     return () => {
       pointerQuery.removeEventListener("change", updateSpotlightSupport);
       motionQuery.removeEventListener("change", updateSpotlightSupport);
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateScrollProgress = () => {
+      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const nextProgress =
+        scrollableHeight > 0 ? Math.max(0, Math.min(window.scrollY / scrollableHeight, 1)) : 0;
+      setScrollProgress((current) => (Math.abs(current - nextProgress) < 0.002 ? current : nextProgress));
+    };
+
+    updateScrollProgress();
+    window.addEventListener("scroll", updateScrollProgress, { passive: true });
+    window.addEventListener("resize", updateScrollProgress);
+    return () => {
+      window.removeEventListener("scroll", updateScrollProgress);
+      window.removeEventListener("resize", updateScrollProgress);
+    };
+  }, []);
+
+  useEffect(() => {
+    const revealRoot = document.querySelector<HTMLElement>("[data-scroll-reveal-root]");
+    if (!revealRoot || typeof IntersectionObserver === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let observer: IntersectionObserver | undefined;
+    try {
+      const targets = revealRoot.querySelectorAll<HTMLElement>("[data-scroll-reveal]");
+      if (!targets.length) return;
+
+      observer = new IntersectionObserver(
+        (entries, activeObserver) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("scroll-reveal-visible");
+              activeObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: "0px 0px -4% 0px" },
+      );
+
+      revealRoot.classList.add("scroll-reveal-ready");
+      targets.forEach((target) => observer?.observe(target));
+    } catch {
+      revealRoot.classList.remove("scroll-reveal-ready");
+      observer?.disconnect();
+      return;
+    }
+
+    return () => {
+      observer?.disconnect();
+      revealRoot.classList.remove("scroll-reveal-ready");
+      revealRoot.querySelectorAll(".scroll-reveal-visible").forEach((target) => {
+        target.classList.remove("scroll-reveal-visible");
+      });
     };
   }, []);
 
@@ -204,7 +261,7 @@ export function LandingPage() {
     : undefined;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#fbfcf8] text-slate-900">
+    <div data-scroll-reveal-root className="min-h-screen overflow-x-hidden bg-[#fbfcf8] text-slate-900">
       <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 items-center gap-2.5">
@@ -232,10 +289,14 @@ export function LandingPage() {
             )}
           </nav>
         </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5">
+          <div className="h-full origin-left bg-emerald-700" style={{ transform: `scaleX(${scrollProgress})` }} />
+        </div>
       </header>
 
       <main>
         <section
+          data-scroll-reveal
           onPointerMove={moveHeroSpotlight}
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") setSpotlightVisible(false);
@@ -299,7 +360,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section id="how-it-works" className="scroll-mt-24 border-b border-stone-200 bg-white py-16 sm:py-20">
+        <section data-scroll-reveal id="how-it-works" className="scroll-mt-24 border-b border-stone-200 bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">01 / {content.howTitle}</p>
@@ -312,6 +373,8 @@ export function LandingPage() {
                 return (
                   <article
                     key={title}
+                    data-scroll-reveal
+                    style={{ "--scroll-reveal-delay": `${index * 80}ms` } as CSSProperties}
                     tabIndex={0}
                     className="group relative rounded-2xl border border-stone-200 bg-[#fbfcf8] p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-600 hover:bg-emerald-50 hover:shadow-lg focus-visible:-translate-y-1 focus-visible:border-emerald-600 focus-visible:bg-emerald-50 focus-visible:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none"
                   >
@@ -328,7 +391,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="bg-[#f4f7f1] py-16 sm:py-20">
+        <section data-scroll-reveal className="bg-[#f4f7f1] py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">02 / {language === "en" ? "Purpose-built checks" : "दावे के लिए खास जाँचें"}</p>
@@ -355,7 +418,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="bg-white py-16 sm:py-20">
+        <section data-scroll-reveal className="bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-brand-700">03 / {language === "en" ? "A steadier way to prepare" : "दावे की बेहतर तैयारी"}</p>
@@ -365,6 +428,8 @@ export function LandingPage() {
               {content.features.map(([FeatureIcon, title, description], index) => (
                 <article
                   key={title}
+                  data-scroll-reveal
+                  style={{ "--scroll-reveal-delay": `${index * 80}ms` } as CSSProperties}
                   tabIndex={0}
                   className="group rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-600 hover:bg-emerald-50 hover:shadow-lg focus-visible:-translate-y-1 focus-visible:border-emerald-600 focus-visible:bg-emerald-50 focus-visible:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none"
                 >
@@ -377,7 +442,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="px-4 pb-14 sm:px-6 sm:pb-20 lg:px-8">
+        <section data-scroll-reveal className="px-4 pb-14 sm:px-6 sm:pb-20 lg:px-8">
           <div className="mx-auto flex max-w-7xl flex-col gap-6 rounded-[1.75rem] bg-[#073b2b] px-6 py-9 text-white sm:px-10 sm:py-12 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-lime-300">{language === "en" ? "Start with your own account" : "अपने खाते से शुरुआत करें"}</p>
@@ -392,7 +457,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-stone-200 bg-[#f4f7f1]">
+      <footer data-scroll-reveal className="border-t border-stone-200 bg-[#f4f7f1]">
         <div className="mx-auto grid max-w-7xl gap-5 px-4 py-7 sm:px-6 md:grid-cols-[1fr_auto] md:items-center lg:px-8">
           <div className="max-w-3xl">
             <p className="text-xs leading-relaxed text-slate-700">{content.footerDisclaimer}</p>
