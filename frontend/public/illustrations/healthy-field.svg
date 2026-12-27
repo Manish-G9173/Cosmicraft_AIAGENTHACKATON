@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="600" y1="0" x2="600" y2="390" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9DFE6"/>
+      <stop offset="1" stop-color="#F4E9C8"/>
+    </linearGradient>
+    <linearGradient id="field" x1="600" y1="340" x2="600" y2="675" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A8C95B"/>
+      <stop offset="1" stop-color="#416E32"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="927" y1="86" x2="1058" y2="217" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF3B0"/>
+      <stop offset="1" stop-color="#E9B84D"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v675H0z"/>
+  <circle cx="985" cy="143" r="66" fill="url(#sun)"/>
+  <path fill="#F8FBF6" fill-opacity=".88" d="M142 132c7-29 34-48 64-43 16-32 62-37 85-7 32-7 63 13 65 45 23 8 35 28 29 49H127c-11-22-3-38 15-44Z"/>
+  <path fill="#E8F2E8" fill-opacity=".75" d="M735 228c6-22 27-36 50-32 12-25 48-28 66-5 25-5 48 10 50 34 18 6 27 21 22 37H724c-8-16-2-29 11-34Z"/>
+  <path fill="#779B68" d="m0 355 125-71 104 47 153-101 126 79 120-58 139 75 119-80 136 85 118-55 60 31v120H0V355Z"/>
+  <path fill="#A7BD67" d="m0 380 157-46 122 31 129-67 137 54 132-40 142 52 134-52 147 43 121-35 79 24v116H0V380Z"/>
+  <path fill="url(#field)" d="M0 407c165-35 277-17 421 6 154 24 262-32 408-25 147 7 245 40 371 15v272H0V407Z"/>
+  <path stroke="#D4D982" stroke-opacity=".6" stroke-width="5" d="M-24 485c213-55 377-35 549 8 208 52 394-55 711-17M-14 548c219-45 350-14 523 31 212 54 426-42 712-4M-8 615c218-32 364 6 522 41 230 51 436-32 700-2"/>
+  <path stroke="#315D32" stroke-opacity=".38" stroke-width="4" d="M74 675c91-103 166-165 270-235m39 235c93-109 172-175 281-240m49 240c89-108 184-174 302-226m-19 226c83-87 154-137 244-174"/>
+  <g stroke="#2D6338" stroke-linecap="round" stroke-width="8">
+    <path d="M96 675c-4-90 9-173 27-247m137 247c-12-91-2-163 14-225m142 225c-7-106 11-192 29-274m144 274c-5-105 8-181 25-249m152 249c-4-94 9-170 24-235m149 235c-2-115 11-198 32-282m142 282c-4-99 10-169 27-234"/>
+  </g>
+  <g fill="#80A947" stroke="#2D6338" stroke-linejoin="round" stroke-width="4">
+    <path d="M123 543 48 501c18 52 42 76 73 81Zm-2-69 66-48c-6 48-26 72-62 81Zm127 131-69-40c13 46 35 68 67 73Zm-1-66 64-45c-7 45-26 68-61 77Zm169-38-79-45c18 54 43 78 77 83Zm-1-77 71-48c-8 52-31 75-68 84Zm147 125-71-42c14 48 37 71 69 77Zm2-70 66-46c-7 48-28 72-63 80Zm149-9-77-44c17 51 41 74 75 80Zm1-72 69-47c-7 51-29 74-66 83Zm157 119-72-43c15 49 39 72 71 78Zm2-73 70-47c-7 51-30 75-67 83Zm153 33-74-43c16 50 40 73 73 79Zm2-79 70-48c-7 52-30 76-67 84Z"/>
+  </g>
+  <g fill="#D6A544" stroke="#805B28" stroke-width="2">
+    <ellipse cx="123" cy="411" rx="11" ry="22"/><ellipse cx="107" cy="426" rx="10" ry="20"/><ellipse cx="141" cy="429" rx="10" ry="20"/><ellipse cx="125" cy="445" rx="9" ry="18"/>
+    <ellipse cx="287" cy="444" rx="11" ry="22"/><ellipse cx="270" cy="459" rx="10" ry="20"/><ellipse cx="305" cy="462" rx="10" ry="20"/><ellipse cx="288" cy="478" rx="9" ry="18"/>
+    <ellipse cx="430" cy="364" rx="11" ry="22"/><ellipse cx="413" cy="379" rx="10" ry="20"/><ellipse cx="448" cy="382" rx="10" ry="20"/><ellipse cx="431" cy="398" rx="9" ry="18"/>
+    <ellipse cx="587" cy="393" rx="11" ry="22"/><ellipse cx="570" cy="408" rx="10" ry="20"/><ellipse cx="605" cy="411" rx="10" ry="20"/><ellipse cx="588" cy="427" rx="9" ry="18"/>
+    <ellipse cx="747" cy="408" rx="11" ry="22"/><ellipse cx="730" cy="423" rx="10" ry="20"/><ellipse cx="765" cy="426" rx="10" ry="20"/><ellipse cx="748" cy="442" rx="9" ry="18"/>
+    <ellipse cx="909" cy="360" rx="11" ry="22"/><ellipse cx="892" cy="375" rx="10" ry="20"/><ellipse cx="927" cy="378" rx="10" ry="20"/><ellipse cx="910" cy="394" rx="9" ry="18"/>
+    <ellipse cx="1080" cy="410" rx="11" ry="22"/><ellipse cx="1063" cy="425" rx="10" ry="20"/><ellipse cx="1098" cy="428" rx="10" ry="20"/><ellipse cx="1081" cy="444" rx="9" ry="18"/>
+  </g>
+  <path fill="#F9E7A5" fill-opacity=".35" d="M0 0h1200v12H0z"/>
+</svg>

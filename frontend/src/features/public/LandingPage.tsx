@@ -15,6 +15,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/AuthContext";
 import { claimApi } from "@/services/claimApi";
+import { CropFieldReveal } from "@/components/CropFieldReveal";
 
 const copy = {
   en: {
@@ -201,21 +202,21 @@ export function LandingPage() {
                     type="button"
                     onClick={() => void launchDemo()}
                     disabled={demoLoading}
-                    className="inline-flex items-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/10 transition hover:bg-brand-900 disabled:cursor-wait disabled:opacity-70"
+                    className="group inline-flex items-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/10 transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-900 hover:shadow-xl focus-visible:-translate-y-0.5 focus-visible:bg-brand-900 focus-visible:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700/50 disabled:cursor-wait disabled:opacity-70 motion-reduce:transform-none motion-reduce:transition-none"
                   >
                     {demoLoading ? content.demoLoading : content.demoWorkspace}
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 group-focus-visible:translate-x-1 motion-reduce:transition-none" />
                   </button>
                 ) : null}
-                <Link to={user ? "/app" : "/auth?mode=register"} className="inline-flex items-center gap-2 rounded-xl bg-[#fa7657] px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-orange-900/10 transition hover:bg-[#e96c50]">
-                  {user ? content.dashboard : content.createAccount}<ArrowRight className="h-4 w-4" />
+                <Link to={user ? "/app" : "/auth?mode=register"} className="group inline-flex items-center gap-2 rounded-xl bg-[#fa7657] px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-orange-900/10 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#e96c50] hover:shadow-xl focus-visible:-translate-y-0.5 focus-visible:bg-[#e96c50] focus-visible:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-700/50 motion-reduce:transform-none motion-reduce:transition-none">
+                  {user ? content.dashboard : content.createAccount}<ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1 group-focus-visible:translate-x-1 motion-reduce:transition-none" />
                 </Link>
-                {!user ? <p className="text-sm font-medium text-slate-700">{content.existingAccount} <Link to="/auth" className="font-extrabold text-brand-800 underline decoration-brand-300 underline-offset-4 hover:text-brand-950">{content.signIn}</Link></p> : null}
+                {!user ? <p className="text-sm font-medium text-slate-700">{content.existingAccount} <Link to="/auth" className="font-extrabold text-brand-800 underline decoration-brand-300 underline-offset-4 transition-colors duration-200 hover:text-brand-600 focus-visible:text-brand-600 focus-visible:outline-none motion-reduce:transition-none">{content.signIn}</Link></p> : null}
               </div>
               {!user ? <p className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-600">{content.demoDescription}</p> : null}
               {demoError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{demoError}</p> : null}
-              <a href="#how-it-works" className="mt-8 inline-flex items-center gap-2 text-xs font-bold text-brand-900 hover:underline">
-                {content.scrollHint}<ArrowDown className="h-4 w-4" />
+              <a href="#how-it-works" className="group/scroll mt-8 inline-flex items-center gap-2 text-xs font-bold text-brand-900 transition-colors duration-200 hover:text-brand-600 hover:underline focus-visible:text-brand-600 focus-visible:outline-none motion-reduce:transition-none">
+                {content.scrollHint}<ArrowDown className="h-4 w-4 transition-transform duration-200 group-hover/scroll:translate-y-1 group-focus-visible/scroll:translate-y-1 motion-reduce:transition-none" />
               </a>
             </div>
 
@@ -224,7 +225,7 @@ export function LandingPage() {
                 <div className="flex items-center gap-2 text-lime-300"><Check className="h-5 w-5" /><p className="text-xs font-extrabold uppercase tracking-[0.12em]">{content.answersTitle}</p></div>
                 <div className="mt-4 space-y-3">
                   {content.answers.map(([question, answer], index) => (
-                    <article key={question} className="rounded-2xl border border-white/10 bg-white/[0.07] p-4">
+                    <article key={question} className="rounded-2xl border border-lime-300/30 bg-white/[0.11] p-4 transition-colors duration-200 hover:border-lime-300/60 hover:bg-white/[0.15] motion-reduce:transition-none">
                       <div className="flex items-start gap-3">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-lime-300 text-xs font-extrabold text-emerald-950">{index + 1}</span>
                         <div><h2 className="text-sm font-bold text-white">{question}</h2><p className="mt-1.5 text-xs leading-relaxed text-emerald-100/90">{answer}</p></div>
@@ -236,6 +237,8 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <CropFieldReveal language={language} />
 
         <section id="how-it-works" className="scroll-mt-24 border-b border-stone-200 bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
