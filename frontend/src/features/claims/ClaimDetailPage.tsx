@@ -239,6 +239,9 @@ export function ClaimDetailPage() {
     plan_source: savedWorkflow.shared_context.plan_source === "gemini" ? "gemini" : "backup",
     plan: savedWorkflow.plan,
   } : null);
+  const mismatchCount = intelligence.contradictions.checks.filter(
+    (check) => check.status === "Mismatch",
+  ).length;
 
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: "overview", label: language === "hi" ? "सारांश व आधिकारिक मार्ग" : "Overview & Official Guide" },
@@ -250,7 +253,7 @@ export function ClaimDetailPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div className="card-elevated p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="flex items-start gap-4">
@@ -312,6 +315,86 @@ export function ClaimDetailPage() {
           <LifecycleStepper status={claim.status} language={language} />
         </div>
       </div>
+      <div className="card-elevated flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 sm:p-5 lg:flex-row lg:items-center">
+        <div className="flex items-center gap-2 text-brand-900 lg:shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white">
+            <Bot className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-sm font-bold">Run AI Agents</p>
+            <p className="text-[11px] text-slate-600">Review the plan and draft before any submission.</p>
+          </div>
+        </div>
+        <input
+          value={objective}
+          onChange={(e) => setObjective(e.target.value)}
+          aria-label="Request for the AI agents"
+          className="min-w-0 flex-1 rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm focus:border-brand-700 focus:outline-none"
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void runAgents()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-800 disabled:opacity-60"
+        >
+          <Play className="h-4 w-4" />
+          <span>{busy ? "Running Agents…" : "Run AI Agents"}</span>
+        </button>
+      </div>
+      <section className="card-elevated p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Check before you submit</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Compare claim details with their available sources.</p>
+          </div>
+          {mismatchCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {mismatchCount} mismatch{mismatchCount === 1 ? "" : "es"} to review
+            </span>
+          ) : null}
+        </div>
+        <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+          {intelligence.contradictions.checks.map((check) => (
+            <li
+              key={check.field}
+              className={`min-w-0 rounded-xl border p-3 ${
+                check.status === "Mismatch"
+                  ? "border-red-300 bg-red-50/70 ring-1 ring-red-100"
+                  : check.status === "Match"
+                    ? "border-emerald-100 bg-emerald-50/30"
+                    : "border-stone-200 bg-white"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-900">{check.label}</p>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                    check.status === "Match"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : check.status === "Mismatch"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {check.status}
+                </span>
+              </div>
+              {check.sources.length ? (
+                <ul className="mt-2 space-y-1 break-words text-xs text-slate-700">
+                  {check.sources.map((source, index) => (
+                    <li key={`${check.field}-${source.source}-${index}`}>
+                      <span className="font-semibold">{source.source}:</span> {source.value}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">No source value available.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       <ThreeQuestionsBanner
         language={language}
         whatToDo={
@@ -333,66 +416,6 @@ export function ClaimDetailPage() {
         }
         onNextAction={() => setTab(intelligence.gaps.missing_count > 0 ? "documents" : "overview")}
       />
-      <section className="card-elevated p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900">Check before you submit</h2>
-          <span className="text-xs text-slate-500">Values shown with their available source</span>
-        </div>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {intelligence.contradictions.checks.map((check) => (
-            <li key={check.field} className="rounded-xl border border-stone-200 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-900">{check.label}</p>
-                <span
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                    check.status === "Match"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : check.status === "Mismatch"
-                        ? "bg-red-100 text-red-800"
-                        : "bg-amber-100 text-amber-900"
-                  }`}
-                >
-                  {check.status}
-                </span>
-              </div>
-              {check.sources.length ? (
-                <ul className="mt-2 space-y-1 text-xs text-slate-600">
-                  {check.sources.map((source, index) => (
-                    <li key={`${check.field}-${source.source}-${index}`}>
-                      <span className="font-semibold">{source.source}:</span> {source.value}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">No source value available.</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className="card-elevated flex flex-col gap-3 bg-gradient-to-r from-brand-50 to-white p-4 lg:flex-row lg:items-center">
-        <div className="flex items-center gap-2 text-brand-900 lg:shrink-0">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white">
-            <Bot className="h-4 w-4" />
-          </div>
-          <span className="text-sm font-bold">Orchestrator AI</span>
-        </div>
-        <input
-          value={objective}
-          onChange={(e) => setObjective(e.target.value)}
-          className="flex-1 rounded-xl border border-brand-200 bg-white px-3.5 py-2 text-sm focus:border-brand-700 focus:outline-none"
-        />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void runAgents()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-800 disabled:opacity-60"
-        >
-          <Play className="h-4 w-4" />
-          <span>{busy ? "Running Agents…" : "Run AI Agents"}</span>
-        </button>
-      </div>
-
       {notice ? (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -406,13 +429,13 @@ export function ClaimDetailPage() {
           {notice.text}
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div aria-label="Claim sections" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold transition ${
               tab === t.id
                 ? "bg-brand-800 text-white shadow-sm"
                 : "border border-stone-200 bg-white text-slate-700 hover:bg-stone-100"
@@ -821,11 +844,14 @@ export function ClaimDetailPage() {
           <h2 className="text-base font-bold text-slate-900">Real Persisted Agent Execution Log</h2>
           <p className="mt-1 text-xs text-slate-600">Every Orchestrator step, selected agent, controlled tool call, and result stored in DB.</p>
           {displayedWorkflow ? (
-            <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-4">
-              <span className="rounded-md bg-brand-700 px-2 py-1 text-[10px] font-bold uppercase text-white">
-                {displayedWorkflow.plan_source === "gemini" ? "Planned by Gemini" : "Backup plan"}
-              </span>
-              <ol className="mt-3 space-y-2">
+            <details className="mt-4 overflow-hidden rounded-xl border border-brand-200 bg-brand-50">
+              <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700">
+                <span className="rounded-md bg-brand-700 px-2 py-1 text-[10px] font-bold uppercase text-white">
+                  {displayedWorkflow.plan_source === "gemini" ? "Planned by Gemini" : "Backup plan"}
+                </span>
+                <span>{displayedWorkflow.plan.length} planned steps · Show reasons</span>
+              </summary>
+              <ol className="space-y-2 border-t border-brand-100 p-3 sm:p-4">
                 {displayedWorkflow.plan.map((step, index) => (
                   <li key={`${step.tool}-${index}`} className="rounded-lg bg-white p-3 text-xs">
                     <div className="font-semibold text-slate-900">{index + 1}. {step.title}</div>
@@ -834,7 +860,7 @@ export function ClaimDetailPage() {
                   </li>
                 ))}
               </ol>
-            </div>
+            </details>
           ) : null}
           <ol className="mt-4 space-y-3 border-l-2 border-brand-200 pl-5">
             {agentRuns.map((run) => (
