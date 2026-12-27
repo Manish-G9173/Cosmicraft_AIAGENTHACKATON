@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     agent_max_steps: int = Field(default=12, ge=1, le=50)
     agent_max_retries: int = Field(default=2, ge=0, le=5)
 
+    # Scheduled follow-up drafts
+    cron_secret: SecretStr | None = None
+    cron_demo_mode: bool = False
+    cron_followup_stale_days: int = Field(default=7, ge=1, le=3650)
+
     # Optional Supabase PostgreSQL & private Storage (schema draft ready)
     supabase_url: str = ""
     supabase_anon_key: SecretStr | None = None

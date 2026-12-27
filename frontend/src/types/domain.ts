@@ -176,6 +176,7 @@ export interface DashboardSummary {
 
 export interface ClaimDetailResponse {
   claim: Claim;
+  automation_demo_mode: boolean;
   farm: Farm | null;
   policy: Policy | null;
   documents: ClaimDocument[];

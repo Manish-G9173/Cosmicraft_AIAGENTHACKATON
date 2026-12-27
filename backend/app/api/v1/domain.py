@@ -444,6 +444,7 @@ def get_claim_detail(claim_id: str, user: CurrentUser, settings: SettingsDep) ->
 
     return {
         "claim": claim,
+        "automation_demo_mode": settings.cron_demo_mode,
         "farm": farm,
         "policy": policy,
         "documents": docs,

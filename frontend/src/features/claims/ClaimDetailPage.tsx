@@ -229,6 +229,8 @@ export function ClaimDetailPage() {
   }
 
   const { claim, farm, policy, documents, evidence_items, tasks, intelligence, scheme_guide, timeline, intimation_letter } = data;
+  const followUpDraft = tasks.find((task) => task.created_by_agent === "cron_followup");
+  const visibleTasks = tasks.filter((task) => task.created_by_agent !== "cron_followup");
   const deadlineBadgeText = intelligence.deadline.deadline_date
     ? `${intelligence.deadline.urgency || "DEADLINE"}: ${intelligence.deadline.deadline_date}`
     : "Verify policy deadline";
@@ -483,6 +485,17 @@ export function ClaimDetailPage() {
 
             <section className="card-elevated p-5">
               <h2 className="text-base font-bold text-slate-900">Follow-Up Notes</h2>
+              {data.automation_demo_mode ? (
+                <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs font-semibold text-amber-900">
+                  Demo mode active · automatic drafts appear after 2 minutes without claim updates.
+                </p>
+              ) : null}
+              {followUpDraft ? (
+                <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50/50 p-3">
+                  <p className="text-xs font-bold text-brand-900">Drafted automatically, not sent</p>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-700">{followUpDraft.description}</p>
+                </div>
+              ) : null}
               {claim.follow_up_notes ? (
                 <p className="mt-2 rounded-lg bg-stone-50 p-2.5 text-xs text-slate-700">{claim.follow_up_notes}</p>
               ) : null}
@@ -503,9 +516,9 @@ export function ClaimDetailPage() {
             </section>
 
             <section className="card-elevated p-5">
-              <h2 className="text-base font-bold text-slate-900">Pending Tasks ({tasks.filter((t) => t.status !== "DONE").length})</h2>
+              <h2 className="text-base font-bold text-slate-900">Pending Tasks ({visibleTasks.filter((t) => t.status !== "DONE").length})</h2>
               <ul className="mt-3 space-y-2">
-                {tasks.slice(0, 5).map((t) => (
+                {visibleTasks.slice(0, 5).map((t) => (
                   <li key={t.id} className="rounded-xl border border-stone-200 p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className={t.status === "DONE" ? "line-through text-slate-400" : "font-semibold"}>{t.title}</span>

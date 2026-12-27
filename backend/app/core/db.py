@@ -267,6 +267,8 @@ CREATE INDEX IF NOT EXISTS idx_verification_claim ON verification_results(claim_
 CREATE INDEX IF NOT EXISTS idx_workflow_claim ON workflow_states(claim_id);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_claim ON agent_runs(claim_id);
 CREATE INDEX IF NOT EXISTS idx_claim_tasks_claim ON claim_tasks(claim_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cron_followup_task_claim
+  ON claim_tasks(claim_id) WHERE created_by_agent = 'cron_followup';
 CREATE INDEX IF NOT EXISTS idx_reminders_claim ON reminders(claim_id);
 """
 
