@@ -1,96 +1,65 @@
 # ClaimSaathi
 
-### A farmer-first claim preparation copilot for crop insurance
+### A claim-preparation workspace for India's crop-insurance journey
 
-ClaimSaathi turns a farmer's claim request and available records into a clearer next step: an AI-planned workflow, deterministic checks, and a source-backed summary. It is built for Cosmicraft Labs' [AI Agent Hackathon 2026](https://unstop.com/hackathons/ai-agent-hackathon-2026-cosmicraft-labs-1852831), addressing a practical gap in the crop-insurance journey: important evidence, policy deadlines, and claim details can be spread across forms and documents, making inconsistencies hard to spot before a farmer acts.
+Crop-loss reporting can mean searching across policy papers, land records, loss evidence, and deadlines while trying to understand what to do next. ClaimSaathi brings those records into one place, checks for discrepancies, and helps a farmer prepare information for review before contacting an insurer or official channel.
 
-> **Live demo:** [ClaimSaathi on Vercel](https://cosmicraft-aiagenthackaton.vercel.app/)
+Built for the **Cosmicraft AI Agent Hackathon** with **Codex**.
 
-## What ClaimSaathi does
+**Live app:** [cosmicraft-aiagenthackaton.vercel.app](https://cosmicraft-aiagenthackaton.vercel.app/)
 
-- Organizes crop-loss claims, policies, uploaded documents, evidence gaps, and deadlines in one workspace.
-- Lets a farmer ask for a claim-related action in English or Hindi and starts a bounded, tool-based agent workflow.
-- Checks claim facts against linked farm and policy records and extracted document text.
-- Shows sourced **Match**, **Mismatch**, or **Missing** results in a “Check before you submit” card.
-- Creates claim preparation tasks, reminders, draft letters, and downloadable readiness reports for farmer review.
-- Can draft an in-app follow-up for an inactive claim. The draft is visible to the farmer and is **never sent**.
+## Try the demo
 
-ClaimSaathi is a preparation and review tool. It does not submit a claim to an insurer or promise an outcome.
+1. Open the live app and choose **Launch Demo Farmer Workspace** on the landing page.
+2. Open the first synthetic claim and review **Check before you submit**. Its sample land record deliberately disagrees with the claim on area and cause of loss.
+3. Open the **Verify & Portal Sheet** tab to inspect the sourced comparisons and 24-field copy sheet.
+4. Run **AI Agents** with a request such as "Check the evidence and help me prepare this claim." Review the ordered plan, each step's reason, and the final summary.
+5. Open the second synthetic claim and choose **Rejection & Appeal** to review a rejection analysis and draft.
 
-## Demo walkthrough
+The landing page demo button calls the backend demo-login endpoint. `ALLOW_DEMO_LOGIN` controls whether that endpoint accepts the login and whether the backend seeds demo data at startup. The code defaults this setting to `true`. Set `ALLOW_DEMO_LOGIN=false` to disable demo login and startup seeding; the landing page still displays the button to signed-out visitors, but the backend will reject it and the page will show that the demo is unavailable. Use ordinary registration or sign-in when demo login is disabled.
 
-1. Open the live app, choose **Try Live Demo** or **Launch Demo Farmer Workspace**, and enter the synthetic farmer workspace.
-2. Open claim **CS-DEMO-2026-001**. Review its deadline and readiness, then inspect **Check before you submit**. The synthetic land record deliberately reports a different area and hail as the cause of loss, while the claim says heavy rainfall and waterlogging.
-3. Run **AI Agents** with a request such as “What should I check before I report this loss?” Review the ordered plan, reasons, tool results, and final summary. The plan shows **Planned by Gemini** when Gemini succeeds or **Backup plan** when it does not.
-4. Open **CS-DEMO-2026-002** to see the separate synthetic rejected-claim example and review the recorded rejection information.
-5. To demonstrate an automatic follow-up draft, enable the two-minute demo mode as described below, wait until a claim has had no update for two minutes, then trigger the authenticated tick endpoint. The resulting task appears on the claim page as **Drafted automatically, not sent**.
+## What it does
 
-### Follow-up demo mode
+- **Gemini-planned workflow:** One Gemini call receives the farmer's request and compact claim state, then returns an ordered JSON tool plan with a short reason per step. Python validates the intent, reasons, tool allow-list, and step limits. Required missing-evidence and deadline checks are enforced in Python.
+- **Gemini-written summary:** After tools finish, a separate Gemini call writes a short summary in the request's language using only verified tool results. Both calls have a 20-second timeout. If planning fails, the workflow uses the fixed backup plan; if summarization fails, it shows the rule-based summary with **AI summary unavailable**.
+- **Cross-document checks:** The claim page compares farmer name, crop, area, Khasra, policy number, IFSC, loss-to-intimation delay, and cause of loss across claim, farm, policy, and uploaded-document records where available. Results include source values and show Match, Mismatch, Warning, or Missing. Cause terms are grouped into common peril types such as pest/disease, hail, drought, and rain/flood. Unknown values are not filled in.
+- **24-field portal preparation sheet:** The claim workspace presents values found in records alongside portal-only instructions for items that need farmer action, such as OTP, estimated loss percentage, Aadhaar/e-KYC, and a fresh geo-tagged photo. It does not create Aadhaar, loss percentages, or unmasked bank numbers.
+- **Policy PDF extraction:** Deterministic rules extract explicitly printed policy details such as scheme, policy number, intimation window, coverage dates, sum insured, covered risks, and exclusions. When a claim has no linked policy, uploading a policy document can create and link a policy from the extracted information. The parser does not invent clauses.
+- **Rainfall context:** A Recharts card can display a seven-day historical window from Open-Meteo around the incident date for supported districts. The chart can be unavailable when the district is unmapped, the date is invalid, or the service is offline. District-level weather cannot prove damage to an individual field.
+- **Photo inspection:** The **AI Inspect** action sends a claim-attached JPEG or PNG to Gemini for a concise visual observation, quality note, and evidence tip. The observation is stored as unverified evidence and explicitly is not definitive proof.
+- **Rejection review:** The Rejection & Appeal workspace compares rejection reasons with recorded claim facts and prepares a grievance or appeal draft for the farmer to review. It does not file or send the draft.
+- **Hindi and voice:** The landing page offers English and Hindi, and the app uses a preferred language for supported surfaces. The assistant includes browser speech recognition and text-to-speech controls where the browser supports them.
+- **Follow-up drafts:** `POST /api/v1/agent/tick` checks stale claims and creates at most one in-app follow-up task per claim. The task is labelled **Drafted automatically, not sent**. Normal mode uses the configured stale-day threshold (seven days by default); `CRON_DEMO_MODE=true` uses a two-minute threshold. The endpoint requires `X-Cron-Secret` matching `CRON_SECRET` and must be called by a cron service or manually; this repository does not run a background scheduler.
 
-The backend exposes `POST /api/v1/agent/tick`. It requires an `X-Cron-Secret` header matching the backend's `CRON_SECRET`. On each tick it looks for inactive claims, creates at most one follow-up draft per claim, and skips duplicates. In regular mode, the inactivity threshold is seven days by default (`CRON_FOLLOWUP_STALE_DAYS`).
-
-For a demo, set `CRON_DEMO_MODE=true` and a private `CRON_SECRET` in `backend/.env`, restart the backend, and wait two minutes after the claim's last update before invoking the endpoint with that secret in the header. Demo mode changes the inactivity threshold to 120 seconds; it does not run a scheduler by itself. Use a cron caller or send the request manually. The generated follow-up stays in the app and is not sent to anyone.
-
-## How the agent flow works
+## Agent flow
 
 ```mermaid
 flowchart LR
-    A[Farmer request + claim state] --> B[Gemini returns ordered JSON plan]
-    B --> C[Python validates intent, tools, reasons, and limits]
-    C --> D[Allow-listed tools run]
-    D --> E[Python evidence, mismatch, and deadline rules]
-    D --> F[Verified tool results]
-    F --> G[Gemini writes short farmer-facing summary]
-    C -. timeout or invalid response .-> H[Fixed backup plan]
-    G -. summary failure .-> I[Rule-based summary]
-    H --> D
+    A[Farmer request and claim state] --> B[Gemini proposes ordered JSON tools and reasons]
+    B --> C[Python validates the plan and allow-list]
+    C --> D[Tools inspect the saved claim and documents]
+    D --> E[Python runs required deadline and evidence checks]
+    E --> F[Gemini summarizes verified results]
+    B -. failure .-> G[Fixed backup plan]
+    F -. failure .-> H[Rule-based summary]
+    G --> D
 ```
 
-Gemini receives the farmer's request and a compact claim state and makes one planning call. It returns the chosen tools, their order, and a short reason for each. Python validates the JSON, rejects tools outside the existing allow-list, and enforces required evidence and deadline checks. The allowed tools then run against the claim data; Python performs the rule-based checks. After execution, a separate Gemini call writes a summary in the request's language using only successful, verified tool results. Each Gemini request has a 20-second timeout. If planning fails, the workflow uses the fixed backup plan; if summarization fails, the interface shows the rule-based summary with **AI summary unavailable**. A model response never changes the Python validation rules.
+Gemini proposes a plan and later writes the farmer-facing summary; Python controls which tools can run, performs deterministic checks, and validates the model outputs. The model does not change rule results or submit claims.
 
-### “Check before you submit” mismatch check
+## Architecture and stack
 
-The existing `detect_contradictions` engine compares the available values and shows where each came from. It checks:
-
-| Check | Compared sources |
-| --- | --- |
-| Farmer name | Farmer profile and uploaded documents |
-| Crop | Claim, linked policy, and uploaded documents |
-| Affected and insured area | Claim, farm, linked policy, and uploaded documents |
-| Khasra number | Farm record and uploaded documents |
-| Policy number | Linked policy and uploaded documents |
-| Cause of loss | Claim and uploaded documents |
-
-Cause phrases are grouped for common categories such as pests, hail, drought, and rain or waterlogging before comparison. A value the engine cannot find is shown as **Missing**. The card does not fill in unknown facts; each displayed value retains its source. These checks help surface records to review and are not an official verification or adjudication.
-
-## Architecture
-
-```mermaid
-flowchart TB
-    U[Farmer in browser] <--> FE[React + TypeScript SPA]
-    FE <--> API[FastAPI REST API]
-    API <--> DB[(SQLite database)]
-    API <--> FS[Local uploaded files]
-    API --> ORCH[Python workflow orchestrator]
-    ORCH <--> G[Google Gemini]
-    ORCH --> TOOLS[Validated tool registry]
-    TOOLS --> RULES[Deterministic evidence, deadline, and consistency rules]
-```
-
-The frontend is a Vite single-page app. The FastAPI backend handles accounts, claims, documents, and workflow endpoints. A Python orchestrator validates and executes tools against the local SQLite-backed workspace; file uploads are stored on the backend. Supabase schema and migration files are included as groundwork, but the current app runtime uses SQLite and local file storage.
-
-## Tech stack
-
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Axios.
-- **Backend:** Python 3.11+, FastAPI, Pydantic, Uvicorn.
-- **Agent model:** Google Gemini via `google-genai`, with bounded JSON planning and summarization plus a Python backup path.
-- **Rules and persistence:** Python claim-intelligence functions, Pydantic-validated tool registry, SQLite, local document storage.
-- **Document handling:** PyMuPDF, Pillow, and optional Tesseract OCR integration.
-- **Tests:** pytest.
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, and Recharts.
+- **API:** FastAPI and Pydantic, with the Google `google-genai` client for Gemini features.
+- **Claim intelligence:** Python rules for evidence gaps, deadlines, eligibility, contradictions, reconciliation, and policy metadata extraction.
+- **Data and files:** SQLite and backend-local upload storage in the current runtime. Supabase schema files are groundwork; they are not the current app's persistence layer.
+- **Integrations:** Open-Meteo archive for historical weather; browser APIs for speech recognition and speech playback.
 
 ## Run locally
 
-### Backend (PowerShell)
+Use Python 3.11 or later and Node.js/npm. Start the API and frontend in separate terminals.
+
+### Backend
 
 ```powershell
 cd backend
@@ -100,7 +69,7 @@ pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-To enable Gemini planning and summaries, set `GEMINI_API_KEY` and `GEMINI_MODEL` in `backend/.env`. They are optional for local exploration: if Gemini is unavailable or unconfigured, the workflow uses its backup plan and rule-based summary. Keep real credentials in local environment files; never commit them or put private values in frontend `VITE_*` variables.
+Gemini planning, summaries, and photo inspection require `GEMINI_API_KEY` and `GEMINI_MODEL` in the local backend environment. Without Gemini, the orchestrator uses its backup plan and rule-based summary; photo inspection is unavailable. Keep credentials in local environment files and out of commits and frontend `VITE_*` variables.
 
 Start the API from the `backend` directory:
 
@@ -108,9 +77,11 @@ Start the API from the `backend` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The API initializes the SQLite database, local upload folder, and synthetic demo workspace on startup. Interactive API docs are at `http://127.0.0.1:8000/docs`; health is at `http://127.0.0.1:8000/api/v1/health`.
+The backend initializes its SQLite schema and upload directory on startup. When `ALLOW_DEMO_LOGIN` is enabled, it also seeds the synthetic demo workspace. API documentation is available at `http://127.0.0.1:8000/docs`.
 
-### Frontend (second PowerShell terminal)
+### Frontend
+
+In a second terminal:
 
 ```powershell
 cd frontend
@@ -119,21 +90,14 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:5173`. The frontend template points to the local API at `http://127.0.0.1:8000/api/v1`.
+Open `http://localhost:5173`. The example frontend configuration points to the local API at `http://127.0.0.1:8000/api/v1`.
 
-## Synthetic and simulated data
+For local follow-up demonstration, configure `CRON_SECRET` and set `CRON_DEMO_MODE=true` in the backend environment. After a claim has been unchanged for two minutes, call `POST /api/v1/agent/tick` with the matching `X-Cron-Secret` header. Do not put the secret in this README, source control, or a public frontend variable.
 
-- The built-in demo farmer, farm, policy, claims, and documents are synthetic and labelled in the app or document text. They are not real farmer records or official policy/insurer documents.
-- The sample land record intentionally contains an area mismatch and a different cause of loss to demonstrate sourced comparisons.
-- Demo-mode follow-ups use an accelerated two-minute inactivity threshold. The endpoint drafts an in-app task; no message is sent and no background scheduler is configured by this repository.
-- External AI output depends on Gemini configuration and availability. The fixed plan and Python rules provide a fallback, but they do not turn synthetic inputs into verified real-world facts.
+## Synthetic data and limitations
 
-## Limitations
-
-- ClaimSaathi is **not an official PMFBY service** and is not affiliated with a government department, insurer, or claims authority.
-- It does **not** submit claims, appeals, or follow-up messages to insurers or government systems. The farmer must review the information and use the appropriate official channel.
-- A **Match** result only means the available recorded values agree under the implemented comparison rules. It does not establish that a source document is genuine or that a claim is eligible.
-- Extracted document text may be incomplete, especially for poor-quality scans or photos. Missing values mean “not found in the available records,” not proof that the fact does not exist.
-- Current persistence is SQLite and local file storage. A free host with ephemeral storage may reset database rows and uploaded files after a restart or redeploy.
-- Gemini can time out or be unavailable. In that case the app uses the backup plan or rule-based summary; model output is not a substitute for insurer or official review.
-
+- The built-in farmer, farm, policy, claims, and sample PDFs are synthetic examples. The first claim includes a deliberate area and cause mismatch; the second is a synthetic rejection example. None is a real farmer record or official insurer/government document.
+- Policy extraction and reconciliation depend on text the document parser can read. Poor scans or unsupported formats can leave values missing; a Match means only that available values agree under implemented rules.
+- Gemini observations and summaries can be unavailable or wrong. Photo inspection is not definitive proof, and weather records are district-level context only.
+- ClaimSaathi is **not an official PMFBY service**, is not affiliated with a government department or insurer, and does not directly submit claims, appeals, or follow-up messages. It cannot guarantee eligibility, payment, or approval. Farmers must verify details and complete any official filing themselves at [pmfby.gov.in](https://pmfby.gov.in/) or through the appropriate official channel.
+- The current deployment uses SQLite and local file storage. Free hosting with ephemeral storage may reset database data and uploaded files after a restart or redeploy.
